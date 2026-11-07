@@ -1,6 +1,6 @@
 # Research report: player valuation
 
-Generated 2026-11-07T22:27:55+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
+Generated 2026-11-07T22:58:51+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
 
 Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 2021/22, 2022/23, 2023/24; final confirmation season: 2024/25.
 
@@ -55,9 +55,9 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 ### assistant-1: Do the supplied features improve valuation?
 
 - Baseline: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
-- Challenger: XGBoost (1 features), MAE €8.75m, RMSE €15.78m
-- Not supported: the previous-valuation baseline was more accurate than XGBoost (1 features) by €7.21m per prediction (95% CI -€7.63m to -€6.82m); XGBoost (1 features) won 0/4 test seasons.
-- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €9.66m.
+- Challenger: Random Forest (1 features), MAE €8.75m, RMSE €15.78m
+- Not supported: the previous-valuation baseline was more accurate than Random Forest (1 features) by €7.21m per prediction (95% CI -€7.63m to -€6.82m); Random Forest (1 features) won 0/4 test seasons.
+- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €9.65m.
 
 ## Most accurate approach
 
