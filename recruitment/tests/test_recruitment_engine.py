@@ -1,5 +1,6 @@
 """Behaviour tests for recommend_players(). Remove the skip marks as each step is built."""
 
+import pandas as pd
 import pytest
 
 from recruitment import config
@@ -18,21 +19,78 @@ def test_weights_sum_to_one():
     assert sum(config.WEIGHTS.values()) == pytest.approx(1.0)
 
 
-@pytest.mark.skip(reason="step 2: filtering not built yet")
+def player_ids(result):
+    return {rec["player_id"] for rec in result["recommendations"]}
+
+
+def test_returns_exactly_the_eligible_defensive_midfielders(players):
+    # Excluded: Eli Stub (own club), Tom Pilot (age 27). Everyone else is a different position.
+    result = recommend_players(DM_REQUEST, players=players)
+
+    assert player_ids(result) == {12, 13, 19}  # Lee Pretend, Max Proxy, Sam Template
+
+
 def test_every_recommendation_meets_position_age_and_budget(players):
     result = recommend_players(DM_REQUEST, players=players)
 
     assert result["recommendations"], "expected at least one candidate"
     for rec in result["recommendations"]:
+        assert rec["position"] == DM_REQUEST["position"]
         assert rec["age"] <= DM_REQUEST["max_age"]
         assert rec["predicted_value"] <= DM_REQUEST["budget"]
 
 
-@pytest.mark.skip(reason="step 2: filtering not built yet")
 def test_does_not_recommend_the_clubs_own_players(players):
     result = recommend_players(DM_REQUEST, players=players)
 
     assert all(rec["club"] != DM_REQUEST["club"] for rec in result["recommendations"])
+
+
+def test_budget_excludes_players_valued_above_it(players):
+    result = recommend_players({**DM_REQUEST, "budget": 12_000_000}, players=players)
+
+    assert player_ids(result) == {13, 19}  # Lee Pretend (€14m) priced out
+
+
+def test_max_age_is_optional(players):
+    request = {k: v for k, v in DM_REQUEST.items() if k != "max_age"}
+
+    assert 20 in player_ids(recommend_players(request, players=players))  # Tom Pilot, 27
+
+
+def test_no_eligible_players_returns_empty_list(players):
+    result = recommend_players({**DM_REQUEST, "budget": 1}, players=players)
+
+    assert result["recommendations"] == []
+
+
+def test_response_echoes_request_and_currency(players):
+    result = recommend_players(DM_REQUEST, players=players)
+
+    assert result["club"] == DM_REQUEST["club"]
+    assert result["position"] == DM_REQUEST["position"]
+    assert result["currency"] == "EUR"
+
+
+def test_player_with_several_seasons_appears_once_using_latest_season(players):
+    older = players[players["player_id"] == 12].assign(season=2023, age=20, market_value=9_000_000)
+    with_history = pd.concat([players, older], ignore_index=True)
+
+    recs = recommend_players(DM_REQUEST, players=with_history)["recommendations"]
+    lee = [rec for rec in recs if rec["player_id"] == 12]
+
+    assert len(lee) == 1
+    assert lee[0]["predicted_value"] == 14_000_000
+
+
+def test_unknown_position_is_rejected_with_the_valid_options(players):
+    with pytest.raises(ValueError, match="Defensive Midfield"):
+        recommend_players({**DM_REQUEST, "position": "Defensive Midfielder"}, players=players)
+
+
+def test_missing_required_field_is_rejected(players):
+    with pytest.raises(ValueError, match="budget"):
+        recommend_players({"club": "Northbridge FC", "position": "Defensive Midfield"}, players=players)
 
 
 @pytest.mark.skip(reason="step 3: scoring not built yet")
