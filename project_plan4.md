@@ -1,0 +1,70 @@
+# Project plan 4: new research and recruitment features
+
+Follows [`project_plan3.md`](project_plan3.md). Work happens on `main`, one milestone at a time.
+
+**Rules:**
+- Test-first.
+- Commit when `python -m pytest -q`, `npx next build` and `npx next lint` all pass.
+- Tick a milestone only after it has also been exercised on real data.
+- Statistics stay honest. Every tested hypothesis joins the Holm correction, and verdicts follow the existing rule.
+
+## Features requested
+
+1. **Several hypotheses per request.** Asking the assistant proposes and tests a batch of distinct hypotheses, not just one.
+2. **Combine good hypotheses.** Hypotheses with a "real" verdict are merged into a stronger candidate, which is then tested like any other.
+3. **Consistency across hypotheses.** Every hypothesis uses the same protocol (test seasons, metric, data snapshot). Duplicates aren't re-run, and the report checks that the verdicts agree with each other.
+4. **Club recruitment is limited to the project's leagues.** Clubs, shortlisted players and destinations come only from the six domestic leagues in the brief and ADR 0001: GB1, ES1, L1, FR1, NL1 and PO1. Serie A isn't in the data.
+
+## Milestone 1: club recruitment limited to the six domestic leagues
+
+- [ ] **1.1 One definition of scope.** `recruitment.config.LEAGUES` comes from `valuation.features.DOMESTIC_COMPETITIONS`, and a club's league is its latest season's league in `data/processed/clubs.csv`.
+- [ ] **1.2 Club selector.** `GET /clubs` lists only clubs whose latest league is one of the six.
+- [ ] **1.3 Shortlists.** `recommend_players` only considers players whose current club is in those leagues (for example, a player now at Beşiktaş is excluded).
+- [ ] **1.4 Destinations.** Only clubs in those leagues are ranked.
+
+**Accept:**
+- Tests on fixtures with an out-of-scope club.
+- On real data, every club in `/clubs` and every shortlisted player's club belongs to one of the six leagues.
+- With no club table available (the sample fixtures), nothing is filtered.
+
+## Milestone 2: several hypotheses per request
+
+- [ ] **2.1 Batch runner.** `research.run.run_batch(hypotheses)` validates and runs several hypotheses at once. It saves them, then applies one Holm correction to the whole report.
+- [ ] **2.2 Batch endpoint.** `POST /research/run-batch` with `{"hypotheses": [...]}` returns the judged results (at most 6 per batch).
+- [ ] **2.3 Several proposals.** `POST /assistant/hypotheses` takes `count` (default 3) and returns that many distinct proposals. Ollama is asked for a list. Offline, proposals come from a fixed pool of meaningful configurations not yet in the report.
+- [ ] **2.4 UI.** "Ask the assistant" proposes and tests a batch, then shows each result and a summary.
+
+**Accept:**
+- Tests for the batch runner, the endpoint and distinct proposals.
+- On real data, a batch of 3 runs in seconds and all of them appear in the report.
+
+## Milestone 3: combine good hypotheses
+
+- [ ] **3.1 Combination rule.** `research.combine.propose_combination(results, hypotheses)` takes the "real", challenger-better hypotheses that share a baseline and a learning model. It merges the challenger features of the best two or three and uses the most accurate model among them. It returns nothing if fewer than two qualify, or if the combination has already been tested.
+- [ ] **3.2 Combination endpoint.** `POST /research/combine` proposes the combination, tests it, and says which hypotheses it came from (`combined_from`).
+- [ ] **3.3 Assistant flow.** After a batch, the assistant tries a combination, and the UI shows whether it beat its parents.
+
+**Accept:**
+- Unit tests on synthetic results.
+- On real data, a combination is either tested or explicitly reported as not possible, with the reason.
+
+## Milestone 4: consistency across hypotheses
+
+- [ ] **4.1 No duplicate runs.** A submitted hypothesis whose baseline and challenger configuration matches one already in the report is not re-run. The existing result is returned, marked `duplicate_of`.
+- [ ] **4.2 Shared protocol.** A batch must use the same test seasons and metric. The report records the data snapshot each result used.
+- [ ] **4.3 Consistency checks.** `research.consistency.check(report)` confirms that:
+  - every model result uses the standard test seasons;
+  - no configuration appears twice;
+  - each outcome agrees with its baseline and challenger walk-forward MAEs;
+  - shared experiments have identical errors in every hypothesis that uses them.
+
+  The results go in the report as `consistency`, and are shown in the UI and `latest.md`.
+- [ ] **4.4 Docs and end-to-end check.** README and INTEGRATION updates, then the full checks and the smoke demo.
+
+**Accept:**
+- Unit tests for each check.
+- The real report's consistency checks all pass.
+
+## Results
+
+The results are recorded below as each milestone completes.
