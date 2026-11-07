@@ -1,0 +1,67 @@
+"""Research endpoints (Developer 2): hypotheses, experiments, the report, and running new hypotheses.
+
+Results come from `python -m research.run`. POST /research/run tests one submitted
+hypothesis (validated against the allowed models and features) and re-judges the
+whole report, since the Holm correction spans every hypothesis.
+"""
+
+import json
+from functools import lru_cache
+from typing import Any
+
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException
+
+from research import config
+from research.data import load_research_data
+from research.hypotheses import BUILTIN_HYPOTHESES, normalize_hypothesis
+from research.report import load_report
+from research.run import run_submitted, submitted_hypotheses
+
+router = APIRouter(prefix="/research", tags=["research"])
+
+
+@lru_cache(maxsize=1)
+def _load_once() -> pd.DataFrame:
+    return load_research_data()
+
+
+def get_research_data() -> pd.DataFrame:
+    """Valuation snapshots, loaded on first use. Restart the server after regenerating data."""
+    try:
+        return _load_once()
+    except (OSError, ValueError) as error:
+        raise HTTPException(status_code=503, detail=f"Research data unavailable: {error}") from error
+
+
+@router.get("/hypotheses")
+def hypotheses() -> list[dict[str, Any]]:
+    """Built-in hypotheses H1-H5 followed by submitted ones, with configs and defaults filled in."""
+    return [normalize_hypothesis(h) for h in BUILTIN_HYPOTHESES] + submitted_hypotheses()
+
+
+@router.get("/experiments")
+def experiments() -> list[dict[str, Any]]:
+    """Every saved experiment: config, walk-forward and final-season results, breakdowns, importance."""
+    if not config.EXPERIMENTS_DIR.is_dir():
+        return []
+    return [json.loads(path.read_text()) for path in sorted(config.EXPERIMENTS_DIR.glob("exp-*.json"))]
+
+
+@router.get("/report")
+def report() -> dict[str, Any]:
+    """The latest research report; verdicts are under `results`."""
+    latest = load_report()
+    if latest is None:
+        raise HTTPException(status_code=404, detail="No research report yet; run `python -m research.run`")
+    return latest
+
+
+@router.post("/run")
+def run(hypothesis: dict[str, Any], data: pd.DataFrame = Depends(get_research_data)) -> dict[str, Any]:
+    """Test one hypothesis and add it to the report. 422 if it uses anything outside the allowed set."""
+    try:
+        normalize_hypothesis(hypothesis, hypothesis.get("submitted_by", "api"))
+        return run_submitted(hypothesis, data=data)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error

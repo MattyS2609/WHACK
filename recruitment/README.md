@@ -53,6 +53,9 @@ includes the weights used and any `preferred_attributes` the data can't measure 
 | `recruitment_engine.py` | Filtering, ranking, output shape |
 | `scoring.py` | Suitability score and explanations |
 | `club_analysis.py` | Squad breakdown and needs |
+| `forecasting.py` | Leak-free historical value forecasts with uncertainty |
+| `destinations.py` | Club destination compatibility rankings |
+| `backtest.py` | Recommendation hypothesis backtest against random peers |
 
 ## Open questions for the team
 

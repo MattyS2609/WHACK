@@ -46,6 +46,8 @@ def score_candidates(
     quality = (performance + tactical_fit) / 2
     value_for_money = (50 + (quality - price) / 2).clip(0, 100)
     age_potential = _age_score(candidates[COL["age"]])
+    if "forecast_growth_pct" in candidates:
+        age_potential = ((age_potential + candidates["forecast_growth_pct"] + 50) / 2).clip(0, 100)
 
     scored = candidates.assign(
         output_per_90=per_90(candidates, stats, floor=0),  # true rate, for explanations

@@ -1,0 +1,115 @@
+# Research report: player valuation
+
+Generated 2026-11-07T19:25:50+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
+
+Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 2021/22, 2022/23, 2023/24; final confirmation season: 2024/25.
+
+## Verdicts
+
+| ID | Question | Verdict | Challenger improvement | 95% CI | Seasons won | Adjusted p |
+| --- | --- | --- | --- | --- | --- | --- |
+| H1 | Does a player's previous valuation predict their next value more accurately than performance statistics alone? | **real** | €5.55m | €5.26m to €5.87m | 4/4 | 0.002 |
+| H2 | Does combining previous valuation with performance trends improve predictions over previous valuation alone? | **inconclusive** | -€35k | -€57k to -€15k | 1/4 | 1.000 |
+| H3 | Is XGBoost more accurate than Random Forest for predicting player market values? | **real** | €60k | €43k to €77k | 4/4 | 0.002 |
+| H4 | Do different player positions need different valuation models? | **inconclusive** | -€38k | -€60k to -€19k | 0/4 | 1.000 |
+| H5 | Does knowing a player's age improve predictions of their future market value? | **real** | €97k | €79k to €116k | 4/4 | 0.002 |
+
+Improvement is the baseline's mean absolute error minus the challenger's, per prediction; positive means the challenger was more accurate.
+
+### H1: Does a player's previous valuation predict their next value more accurately than performance statistics alone?
+
+- Baseline: XGBoost (4 features), MAE €7.09m, RMSE €13.02m
+- Challenger: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
+- Real: the previous-valuation baseline beat XGBoost (4 features) by €5.55m per prediction on average (95% CI €5.26m to €5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.002 across 5 hypotheses).
+- Final season 2024/25 (confirmation only): baseline €7.74m, challenger €1.73m.
+
+### H2: Does combining previous valuation with performance trends improve predictions over previous valuation alone?
+
+- Baseline: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
+- Challenger: XGBoost (13 features), MAE €1.57m, RMSE €3.09m
+- Not supported: the previous-valuation baseline was more accurate than XGBoost (13 features) by €35k per prediction (95% CI -€57k to -€15k); XGBoost (13 features) won 1/4 test seasons.
+- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €1.69m.
+
+### H3: Is XGBoost more accurate than Random Forest for predicting player market values?
+
+- Baseline: Random Forest (13 features), MAE €1.63m, RMSE €3.24m
+- Challenger: XGBoost (13 features), MAE €1.57m, RMSE €3.09m
+- Real: XGBoost (13 features) beat Random Forest (13 features) by €60k per prediction on average (95% CI €43k to €77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.002 across 5 hypotheses).
+- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €1.69m.
+
+### H4: Do different player positions need different valuation models?
+
+- Baseline: XGBoost (13 features), MAE €1.57m, RMSE €3.09m
+- Challenger: XGBoost (13 features, one model per position), MAE €1.61m, RMSE €3.25m
+- Not supported: XGBoost (13 features) was more accurate than XGBoost (13 features, one model per position) by €38k per prediction (95% CI -€60k to -€19k); XGBoost (13 features, one model per position) won 0/4 test seasons.
+- Final season 2024/25 (confirmation only): baseline €1.69m, challenger €1.69m.
+
+### H5: Does knowing a player's age improve predictions of their future market value?
+
+- Baseline: XGBoost (12 features), MAE €1.67m, RMSE €3.31m
+- Challenger: XGBoost (13 features), MAE €1.57m, RMSE €3.09m
+- Real: XGBoost (13 features) beat XGBoost (12 features) by €97k per prediction on average (95% CI €79k to €116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.002 across 5 hypotheses).
+- Final season 2024/25 (confirmation only): baseline €1.79m, challenger €1.69m.
+
+## Most accurate approach
+
+The previous-valuation baseline: walk-forward MAE €1.54m, final season MAE €1.73m. Lowest walk-forward MAE across all experiments; the final season was not used.
+
+### Where it errs
+
+**By position**
+
+| Group | Rows | MAE | Mean error (bias) |
+| --- | --- | --- | --- |
+| Attack | 2,896 | €1.90m | €240k |
+| Defender | 3,595 | €1.25m | €222k |
+| Goalkeeper | 726 | €946k | €247k |
+| Midfield | 2,971 | €1.68m | €145k |
+| Missing | 3 | €300k | €300k |
+
+**By value range**
+
+| Group | Rows | MAE | Mean error (bias) |
+| --- | --- | --- | --- |
+| 0-1m | 2,256 | €154k | €110k |
+| 1-5m | 3,599 | €662k | €366k |
+| 20m+ | 1,440 | €4.92m | -€781k |
+| 5-20m | 2,896 | €2.03m | €573k |
+
+**By age band**
+
+| Group | Rows | MAE | Mean error (bias) |
+| --- | --- | --- | --- |
+| 22-25 | 3,494 | €1.74m | -€7k |
+| 26-30 | 3,678 | €1.35m | €881k |
+| 31+ | 1,515 | €568k | €537k |
+| unknown | 2 | €162k | €162k |
+| up to 21 | 1,502 | €2.50m | -€1.28m |
+
+**By league**
+
+| Group | Rows | MAE | Mean error (bias) |
+| --- | --- | --- | --- |
+| ES1 | 1,776 | €1.79m | €532k |
+| FR1 | 1,561 | €1.40m | €138k |
+| GB1 | 1,779 | €2.59m | €365k |
+| L1 | 1,497 | €1.70m | €65k |
+| NL1 | 1,271 | €723k | -€238k |
+| PO1 | 1,416 | €618k | -€115k |
+| unknown | 891 | €1.57m | €742k |
+
+### Feature importance (MAE increase when shuffled)
+
+| Feature | MAE increase |
+| --- | --- |
+| previous_market_value_in_eur | €13.64m |
+
+## Limitations
+
+- The target is the next recorded Transfermarkt valuation within 365 days of a season's cutoff: a crowd-sourced estimate, not a transfer fee.
+- Leagues are those produced by the data pipeline (GB1, ES1, L1, FR1, NL1, PO1); Serie A is not included.
+- Position is the player's listed profile position, used to group errors and split H4's models; it may differ from the role they played in older seasons.
+- Repeated observations of one player are correlated, so confidence intervals and the permutation test resample or swap whole players. The shuffled-target chance baseline shuffles within seasons and is descriptive only.
+- Holm correction spans every hypothesis in this report, so adding hypotheses can change earlier verdicts.
+- Model settings are fixed defaults, not tuned. A losing XGBoost or Random Forest result means these settings did not help, not that no model could.
+- The final season is reported for confirmation only and was never used for any choice or verdict.

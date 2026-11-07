@@ -1,0 +1,288 @@
+{
+  "id": "exp-6734356816",
+  "config": {
+    "model": "xgboost",
+    "features": [
+      "age_at_season_start",
+      "minutes_played",
+      "goals",
+      "assists",
+      "previous_market_value_in_eur",
+      "previous_valuation_age_days",
+      "previous_season_minutes_played",
+      "previous_season_goals",
+      "previous_season_assists",
+      "minutes_change",
+      "goals_change",
+      "assists_change",
+      "historical_domestic_competition_id"
+    ],
+    "hyperparameters": {
+      "learning_rate": 0.05,
+      "log_target": false,
+      "max_depth": 4,
+      "n_estimators": 100
+    },
+    "position_specific": true,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "walk_forward": {
+    "rows": 10191,
+    "players": 4515,
+    "mae_eur": 1612489.495625736,
+    "rmse_eur": 3248259.4734183634,
+    "per_season": {
+      "2020/21": {
+        "rows": 2872,
+        "players": 2872,
+        "mae_eur": 1446199.1734636142,
+        "rmse_eur": 3011438.889383488
+      },
+      "2021/22": {
+        "rows": 2607,
+        "players": 2607,
+        "mae_eur": 1559800.8693481493,
+        "rmse_eur": 3143947.9268069533
+      },
+      "2022/23": {
+        "rows": 2482,
+        "players": 2482,
+        "mae_eur": 1738774.7843347099,
+        "rmse_eur": 3429774.7359013855
+      },
+      "2023/24": {
+        "rows": 2230,
+        "players": 2230,
+        "mae_eur": 1747693.5168721974,
+        "rmse_eur": 3448297.3603522875
+      }
+    }
+  },
+  "final_holdout": {
+    "season": "2024/25",
+    "rows": 2607,
+    "players": 2607,
+    "mae_eur": 1691618.955576333,
+    "rmse_eur": 3382982.471000181,
+    "note": "Reported for confirmation only; never used to choose models or verdicts."
+  },
+  "breakdowns": {
+    "position": {
+      "Attack": {
+        "rows": 2896,
+        "players": 1321,
+        "mae_eur": 1973052.6512215124,
+        "rmse_eur": 3939662.6142902235,
+        "mean_error_eur": 357233.0278185428
+      },
+      "Defender": {
+        "rows": 3595,
+        "players": 1565,
+        "mae_eur": 1327589.7470314673,
+        "rmse_eur": 2569104.58468272,
+        "mean_error_eur": 396580.776742872
+      },
+      "Goalkeeper": {
+        "rows": 726,
+        "players": 323,
+        "mae_eur": 1088858.9473570937,
+        "rmse_eur": 2127790.702435367,
+        "mean_error_eur": 428720.1848743113
+      },
+      "Midfield": {
+        "rows": 2971,
+        "players": 1303,
+        "mae_eur": 1735093.9416337092,
+        "rmse_eur": 3459783.7811176176,
+        "mean_error_eur": 276151.2154262033
+      },
+      "Missing": {
+        "rows": 3,
+        "players": 3,
+        "mae_eur": 253045.01041666666,
+        "rmse_eur": 324285.83806965634,
+        "mean_error_eur": 253045.01041666666
+      }
+    },
+    "value_range": {
+      "0-1m": {
+        "rows": 2256,
+        "players": 1582,
+        "mae_eur": 261980.7650085882,
+        "rmse_eur": 335958.83563248283,
+        "mean_error_eur": 238478.7062486148
+      },
+      "1-5m": {
+        "rows": 3599,
+        "players": 2120,
+        "mae_eur": 640096.9256564323,
+        "rmse_eur": 973116.4650035055,
+        "mean_error_eur": 327130.0879584607
+      },
+      "20m+": {
+        "rows": 1440,
+        "players": 634,
+        "mae_eur": 5250542.195833334,
+        "rmse_eur": 7459416.81542557,
+        "mean_error_eur": -4351.326388888889
+      },
+      "5-20m": {
+        "rows": 2896,
+        "players": 1478,
+        "mae_eur": 2064006.3006301795,
+        "rmse_eur": 2863050.112515313,
+        "mean_error_eur": 650423.6026847375
+      }
+    },
+    "age_band": {
+      "22-25": {
+        "rows": 3494,
+        "players": 1980,
+        "mae_eur": 1959870.79316328,
+        "rmse_eur": 3585595.148252052,
+        "mean_error_eur": 363277.1363945335
+      },
+      "26-30": {
+        "rows": 3678,
+        "players": 1970,
+        "mae_eur": 1296941.2294980288,
+        "rmse_eur": 2636272.6898450404,
+        "mean_error_eur": 582168.2414610522
+      },
+      "31+": {
+        "rows": 1515,
+        "players": 887,
+        "mae_eur": 447050.51638820133,
+        "rmse_eur": 952879.0155127833,
+        "mean_error_eur": 248741.64984529704
+      },
+      "unknown": {
+        "rows": 2,
+        "players": 2,
+        "mae_eur": 362606.53125,
+        "rmse_eur": 372502.1672598577,
+        "mean_error_eur": 362606.53125
+      },
+      "up to 21": {
+        "rows": 1502,
+        "players": 960,
+        "mae_eur": 2754284.4947569906,
+        "rmse_eur": 4873149.025596945,
+        "mean_error_eur": -130069.1930758988
+      }
+    },
+    "league": {
+      "ES1": {
+        "rows": 1776,
+        "players": 843,
+        "mae_eur": 1813115.2510029562,
+        "rmse_eur": 3751499.504481939,
+        "mean_error_eur": 528436.0132143863
+      },
+      "FR1": {
+        "rows": 1561,
+        "players": 828,
+        "mae_eur": 1497973.7851737668,
+        "rmse_eur": 2760531.655073209,
+        "mean_error_eur": 398243.2884569186
+      },
+      "GB1": {
+        "rows": 1779,
+        "players": 820,
+        "mae_eur": 2695687.462566751,
+        "rmse_eur": 4591203.698591397,
+        "mean_error_eur": 482644.8435743395
+      },
+      "L1": {
+        "rows": 1497,
+        "players": 695,
+        "mae_eur": 1764975.5395791584,
+        "rmse_eur": 3344457.9084785013,
+        "mean_error_eur": 273868.79078991315
+      },
+      "NL1": {
+        "rows": 1271,
+        "players": 713,
+        "mae_eur": 841985.8963537569,
+        "rmse_eur": 2064805.0008782614,
+        "mean_error_eur": 157351.33695171124
+      },
+      "PO1": {
+        "rows": 1416,
+        "players": 828,
+        "mae_eur": 712930.0788091455,
+        "rmse_eur": 1390942.2041944722,
+        "mean_error_eur": 178975.48964954095
+      },
+      "unknown": {
+        "rows": 891,
+        "players": 556,
+        "mae_eur": 1522986.8024340628,
+        "rmse_eur": 3039917.42436423,
+        "mean_error_eur": 348507.5862443883
+      }
+    }
+  },
+  "label": "XGBoost (13 features, one model per position)",
+  "feature_importance": [
+    {
+      "feature": "previous_market_value_in_eur",
+      "mae_increase_eur": 13117395.105773544
+    },
+    {
+      "feature": "age_at_season_start",
+      "mae_increase_eur": 269293.893287556
+    },
+    {
+      "feature": "assists",
+      "mae_increase_eur": 11801.58864910303
+    },
+    {
+      "feature": "goals",
+      "mae_increase_eur": 10418.129713191185
+    },
+    {
+      "feature": "assists_change",
+      "mae_increase_eur": 5461.6761724588
+    },
+    {
+      "feature": "previous_season_goals",
+      "mae_increase_eur": 1987.7160687592502
+    },
+    {
+      "feature": "historical_domestic_competition_id",
+      "mae_increase_eur": 879.9922599027244
+    },
+    {
+      "feature": "previous_season_minutes_played",
+      "mae_increase_eur": -534.9513079222912
+    },
+    {
+      "feature": "previous_valuation_age_days",
+      "mae_increase_eur": -1858.0506866592914
+    },
+    {
+      "feature": "goals_change",
+      "mae_increase_eur": -2604.4578755606585
+    },
+    {
+      "feature": "previous_season_assists",
+      "mae_increase_eur": -4968.343423019552
+    },
+    {
+      "feature": "minutes_change",
+      "mae_increase_eur": -6081.366554559131
+    },
+    {
+      "feature": "minutes_played",
+      "mae_increase_eur": -11752.21049140518
+    }
+  ],
+  "feature_importance_season": "2023/24"
+}
