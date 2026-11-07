@@ -8,6 +8,7 @@ FEATURES = list(NUMERIC_FEATURES + CATEGORICAL_FEATURES)
 
 
 def feature_frame(frame):
+    """Select the shared allowlist and normalize types identically for fit and predict."""
     # Backward-compatible public input alias; CSV training uses canonical names.
     if "age" in frame and "age_at_season_start" not in frame:
         frame = frame.rename(columns={"age": "age_at_season_start"})
@@ -32,6 +33,7 @@ def feature_frame(frame):
 
 
 def load_data(path):
+    """Reject incompatible CSVs before fitting; dates describe when labels were observed."""
     if not path.is_file() or path.stat().st_size == 0:
         raise ValueError(f"Cleaned dataset is missing or empty: {path}")
     frame = pd.read_csv(path, dtype={PLAYER_ID_COLUMN: str})
@@ -62,6 +64,11 @@ def load_data(path):
 
 
 def chronological_split(frame):
+    """Keep each target date in one window; percentages count dates, not rows.
+
+    Players can recur across windows because the intended task predicts later
+    observations. The report separately measures previously unseen players.
+    """
     dates = sorted(frame[TIME_COLUMN].unique())
     if len(dates) < 3:
         raise ValueError("Need at least three distinct valuation dates for chronological evaluation")

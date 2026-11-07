@@ -58,7 +58,7 @@ Output (all values are plain JSON-safe types):
       "predicted_value": 5000000,
       "suitability_score": 69,
       "score_breakdown": {"performance": 50, "tactical_fit": 90, "value_for_money": 60, "age_potential": 83},
-      "stats": {"league": "Championship", "minutes_played": 2900, "goals": 3, "assists": 2},
+      "stats": {"minutes_played": 2900, "goals": 3, "assists": 2},
       "strengths": [
         "Regular starter: 2,900 minutes played, more than 90% of players at Defensive Midfield",
         "Young with room to develop: age 23"
@@ -72,7 +72,7 @@ Output (all values are plain JSON-safe types):
 - `recommendations` is sorted by `suitability_score` (int, 0–100) descending; ties go to the cheaper player. It may be empty.
 - `score_breakdown` values are ints 0–100: percentiles against every player in that position, except `age_potential` (100 at age ≤21, falling to 0 at 33).
 - `strengths` / `weaknesses` are plain-English lines, strongest first. A part scoring ≥70 is a strength, ≤30 a weakness, each stating the real figure behind it. Players under 900 minutes also get a "Small sample" weakness. Either list may be empty.
-- `stats` holds the raw season figures behind the scores.
+- `stats` holds raw season figures; unknown goals/assists are JSON null, never invented zeros.
 - Raises `ValueError` with a readable message for a missing required field, unknown position, or invalid weights. Map it to HTTP 422.
 
 ### `analyse_club(club, players=None) -> dict`
@@ -111,7 +111,7 @@ Recruitment is built against your `data/SCHEMA.md` (data-pipeline branch). Colum
 | --- | --- |
 | `player_id`, `name` | Identity and display |
 | `sub_position` | Position matching; labels must match `config.POSITIONS` (e.g. `Defensive Midfield`) |
-| `position` | Broad position, passed to Developer 2's model |
+| `position` | Broad profile position, not a valuation feature |
 | `current_club_name` | Club; also excludes a club's own players from its shortlist |
 | `age_at_season_start` | Age filter and age score |
 | `season_start_year` | Picks each player's latest season and which players are active |
@@ -121,22 +121,24 @@ Recruitment is built against your `data/SCHEMA.md` (data-pipeline branch). Colum
 Behaviour:
 - Rows missing `player_id`, `name`, `age_at_season_start`, `sub_position`, `current_club_name`, `season_start_year` or `minutes_played` are skipped.
 - Only each player's latest season is used, and only players whose latest season is within the 2 most recent seasons in the file (`config.RECENT_SEASONS`), so retired players listed under old clubs are left out.
-- If you rename a column, tell Developer 3; only `recruitment/config.py` `COLUMNS` needs changing.
-
-Requests:
-- **A league column** (e.g. from the clubs/competitions tables). Recruitment shows it when present (set `COLUMNS["league"]`), and Developer 2's model expects `league`.
-- **`--download` currently fails:** `DATA_BASE_URL` returns HTTP 401 Unauthorized (checked with Python and curl).
+- Shared field names are defined in `data/contracts.py`; update consumers and contract tests together. Missing goals/assists remain null in responses and receive a neutral performance score with an explanation.
 
 ## Developer 2: valuation
 
-Recruitment calls `valuation.prediction.predict_player_value(inputs)` once per candidate, after filtering by position, age and club. It reads only `result["predicted_value"]`.
+Recruitment calls `valuation.prediction.predict_player_value(inputs)` after position,
+age and club filtering. `model_input()` passes exactly `age_at_season_start`,
+`minutes_played`, `goals`, `assists`, using shared names in `data/contracts.py`.
+Missing values become `None`; current club, position and league are not model inputs.
 
-- `inputs` is built by `recruitment/valuation.py` `model_input()` to match your README exactly, translating Developer 1's columns:
-  `{"age": age_at_season_start, "minutes_played", "goals", "assists", "position": broad position, "league": None (until Developer 1 adds it), "club": current_club_name}`. Values are plain Python; missing values are `None`.
-- If the function raises `FileNotFoundError` (no trained model), recruitment falls back to `market_value_in_eur` with a warning. Any other exception is passed on.
-- Please keep the function name, input keys and the `predicted_value` return key stable.
-- Your training contract (`market_value`, `valuation_date`, `feature_cutoff_date`, `currency`, `age`, `club`, `league`) doesn't match Developer 1's columns yet; that's between you and Developer 1, but tell Developer 3 if your input keys change.
-- Performance: with real data a request may value hundreds of candidates one at a time. If that's slow, a batch function (DataFrame in, values out) would help.
+Training reads `data/processed/valuation_training.csv`; recruitment reads
+`data/cleaned_players.csv`. The training target is the next recorded value strictly
+after the season cutoff, within 365 days. The returned `predicted_value` is an
+estimate with that horizon, not a live price or transfer fee. See `data/SCHEMA.md`.
+
+No model: `FileNotFoundError` triggers a warning and fallback to current
+`market_value_in_eur`. Other exceptions propagate. Existing version-1 models must
+be retrained to version 2. The public function name and response keys are unchanged.
+League is unavailable in the current export; do not invent it for reports.
 
 ## Developer 4 and backend: API and frontend
 

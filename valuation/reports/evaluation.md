@@ -1,13 +1,13 @@
-# Valuation evaluation
+# Valuation evaluation status
 
-Status: not trained or evaluated. No accuracy claims can be made.
+Real-data validation completed on 7 November 2026. See
+[the evaluation results](../../docs/pipeline-validation.md) for data counts,
+chronological splits, candidate comparison and held-out metrics.
 
-Record after training:
+XGBoost was selected. Final-test MAE was EUR 7.80m and WAPE 69.49%; the four-feature
+model is an evaluated baseline with substantial error, not a reliable pricing tool.
 
-- Dataset source/version, row and player counts, missingness and exclusions.
-- Target currency, feature cutoff rules and exact feature list.
-- Training, validation and final test date ranges.
-- Repeated-player overlap and results for previously unseen players.
-- Baseline, Random Forest and XGBoost validation MAE, RMSE and WAPE.
-- Selected model, selection rationale and final untouched test metrics.
-- WAPE denominator handling, limitations and reproducible training command.
+That run used temporary storage and retained no trained model. For a persistent
+artifact, run `python -m data.data_pipeline --download` followed by
+`python -m valuation.train_model` from the repository root. Review the resulting
+`valuation/saved_model.evaluation.json` before using predictions.

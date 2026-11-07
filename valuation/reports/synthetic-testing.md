@@ -1,5 +1,9 @@
 # Synthetic testing only — not real valuation accuracy
 
+Historical checkpoint: these numbers describe the earlier feature configuration.
+For the current version-2 pipeline and real-data evaluation, see
+[the current validation report](../../docs/pipeline-validation.md).
+
 Verified on 2026-11-07. Eight tests passed using the versions recorded in
 `valuation/requirements-lock.txt`. No real player observations were used.
 

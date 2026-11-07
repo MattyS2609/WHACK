@@ -163,3 +163,27 @@ def test_download_rejects_invalid_ranges(tmp_path, header, payload):
     with patch("data.data_pipeline.urllib.request.urlopen", return_value=Response()):
         with pytest.raises(RuntimeError):
             download_tables(tmp_path, tables=["players"])
+
+
+def test_latest_season_without_future_label_is_excluded(tmp_path):
+    raw = source_tables(tmp_path)
+    values = pd.read_csv(raw / "player_valuations.csv")
+    values = values[values.date < "2025-07-01"]
+    values.to_csv(raw / "player_valuations.csv", index=False)
+    cleaned = build_dataset(raw, tmp_path / "cleaned.csv", tmp_path / "processed")
+    training = load_data(tmp_path / "processed/valuation_training.csv")
+    assert len(cleaned) == 30  # Still useful for recruitment.
+    assert len(training) == 24  # No invented targets for the latest six rows.
+    assert "2024/25" not in set(training.season)
+
+
+def test_target_beyond_365_days_is_not_used():
+    from data.data_pipeline import build_training_dataset
+    features = pd.DataFrame([{
+        "player_id": 1, "season": "2020/21", "age_at_season_start": 20,
+        "minutes_played": 1800, "goals": 2, "assists": 1,
+        "feature_cutoff_date": pd.Timestamp("2021-06-30"), "appearances_at_cutoff": 20,
+    }])
+    features["player_id"] = features.player_id.astype("Int64")
+    values = pd.DataFrame([{"player_id": 1, "date": "2022-07-01", "market_value_in_eur": 1000000}])
+    assert build_training_dataset(features, values).empty

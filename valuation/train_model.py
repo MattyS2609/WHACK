@@ -9,6 +9,7 @@ from .config import DEFAULT_DATA_PATH, MODEL_PATH, PLAYER_ID_COLUMN, TARGET_COLU
 
 
 def metrics(actual, predicted, players):
+    """Measure EUR error plus scale-relative and equally weighted per-player error."""
     import numpy as np
     import pandas as pd
     actual, predicted = np.asarray(actual, dtype=float), np.asarray(predicted, dtype=float)
@@ -28,6 +29,7 @@ def metrics(actual, predicted, players):
 
 
 def build_candidates():
+    """Give each candidate its own training-only imputer and fixed model settings."""
     from sklearn.compose import ColumnTransformer
     from sklearn.dummy import DummyRegressor
     from sklearn.ensemble import RandomForestRegressor
@@ -70,6 +72,7 @@ def train_model(data_path: Path, model_path: Path = MODEL_PATH, report_path: Pat
         pipeline.fit(train[FEATURES], train[TARGET_COLUMN])
         predictions = np.maximum(0, pipeline.predict(validation[FEATURES]))
         validation_results[name] = metrics(validation[TARGET_COLUMN], predictions, validation[PLAYER_ID_COLUMN])
+    # Model selection uses validation only; final-test labels never choose a winner.
     selected = min(validation_results, key=lambda name: validation_results[name]["mae_eur"])
     # Export the exact training-only fit evaluated here. No silent refit on test data.
     pipeline = candidates[selected]

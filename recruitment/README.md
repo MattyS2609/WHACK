@@ -14,8 +14,7 @@ uvicorn backend.main:app --reload    # API at http://localhost:8000/docs
 ```
 
 Until `data/cleaned_players.csv` has data, the engine uses the made-up players in
-`tests/fixtures/sample_players.csv`. Until `valuation/prediction.py` exposes
-`predict_player_value()`, it uses each player's current market value as the prediction.
+`tests/fixtures/sample_players.csv`. Until a trained model exists, it uses each player's current market value as a fallback, with a warning.
 
 ## Interface
 
@@ -48,7 +47,7 @@ includes the weights used and any `preferred_attributes` the data can't measure 
 
 | File | Role |
 | --- | --- |
-| `config.py` | Column names, position list, weights. Update when Developer 1's schema lands. |
+| `config.py` | Position list and weights; column names are shared through `data/contracts.py`. |
 | `data.py` | Loads the player dataset |
 | `valuation.py` | Wraps Developer 2's `predict_player_value()` |
 | `recruitment_engine.py` | Filtering, ranking, output shape |
@@ -57,8 +56,12 @@ includes the weights used and any `preferred_attributes` the data can't measure 
 
 ## Open questions for the team
 
-- **Schema:** `config.py` follows Developer 1's `data/SCHEMA.md`. Still missing: a league column.
+- **Schema:** `data/contracts.py` and `data/SCHEMA.md` define the aligned contract. League remains unavailable; the valuation model does not require it.
 - **Positions:** using Transfermarkt sub-positions (e.g. "Defensive Midfield"). Developer 4's form must use the same list.
 - **Currency:** all values in EUR.
 - **Budget:** compared against the *predicted* value, not the current Transfermarkt value.
 - **Stats available:** Transfermarkt has goals, assists and minutes, not passing or interceptions, so tactical fit uses simpler measures.
+
+Missing goals/assists stay null in response statistics; incomplete performance data
+receives a neutral score and an explicit weakness note. Age refers to season-start
+age, and current club refers to the source snapshot. These are not live facts.

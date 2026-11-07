@@ -1,4 +1,4 @@
-﻿# WHACK
+# WHACK
 
 Football scouting and recruitment intelligence platform.
 
@@ -27,3 +27,29 @@ Open `http://localhost:3000`.
 The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `PlayerStats`, `fetchRecommendations`, and `generateScoutingReport` in `frontend/lib/api.ts`. Replace the mock implementations with calls to the FastAPI backend while preserving these shapes.
 
 The report prompt must pass only backend-supplied player fields and should keep measured statistics separate from generated opinion. The current mock report follows the same constraint: it interpolates supplied statistics and labels conclusions as fit, strengths, weaknesses, value, and risk rather than inventing new metrics.
+
+## Data and model pipeline
+
+Canonical attribute names and cleaning rules are documented in [data/SCHEMA.md](data/SCHEMA.md).
+From the repository root:
+
+```sh
+python3 -m venv valuation/.venv
+source valuation/.venv/bin/activate
+python -m pip install -r requirements.txt
+python -m data.data_pipeline --download
+python -m valuation.train_model
+python -m pytest data/tests valuation/tests recruitment/tests backend/tests -q
+uvicorn backend.main:app --reload
+```
+
+The data build writes `data/cleaned_players.csv` for recruitment and
+`data/processed/valuation_training.csv` for training. Read
+`data/processed/pipeline_report.json` for the filters and data-quality counts, and
+`valuation/saved_model.evaluation.json` for model evaluation. The model uses four
+historical numeric features; current profile categories are excluded.
+
+The backend exposes `/positions`, `/clubs`, `/clubs/{club}/needs` and
+`/recommendations`. The frontend above remains a mock demonstration and still needs
+an adapter for the backend's request/response fields and position labels.
+See [validation status](docs/pipeline-validation.md) for tested paths and limitations.

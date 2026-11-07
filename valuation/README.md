@@ -1,67 +1,69 @@
-# Developer 2: player valuation
+# Player valuation
 
-Independent implementation of historical EUR market-value prediction. No other
-workstream is modified or contacted. The data contract below is an explicit local
-assumption. No real data is available yet: the repository CSV and model file are
-empty placeholders. No real model performance has been measured.
+Predicts the next recorded EUR market value after a season snapshot, using
+`age_at_season_start`, `minutes_played`, `goals` and `assists`. The shared names live
+in `data/contracts.py`; cleaning and label timing are defined in [data/SCHEMA.md](../data/SCHEMA.md).
 
-## Run
+## Build data, train and test
 
-From the repository root (Python 3.11 or newer):
+From the repository root (Python 3.11+):
 
 ```sh
 python3 -m venv valuation/.venv
 source valuation/.venv/bin/activate
-python -m pip install -r valuation/requirements.txt
-python -m unittest discover -s valuation/tests -v
-python -m valuation.train_model --data data/cleaned_players.csv
+python -m pip install -r requirements.txt
+python -m data.data_pipeline --download
+python -m valuation.train_model
+python -m pytest data/tests valuation/tests recruitment/tests backend/tests -q
+```
+
+The pipeline creates two distinct inputs:
+
+- Recruitment reads `data/cleaned_players.csv`.
+- Training reads `data/processed/valuation_training.csv` by default.
+
+For other locations use:
+
+```sh
+python -m valuation.train_model --data /path/to/valuation_training.csv --model /path/to/model.joblib --report /path/to/evaluation.json
 ```
 
 Training writes `valuation/saved_model.joblib` and
-`valuation/saved_model.evaluation.json`. Override with `--model` and `--report`.
-Existing output files are replaced. Input, model and report paths must differ.
-The report is JSON with source hash, library versions, missingness, date ranges,
-player overlap, model comparisons and final evaluation. Do not repeatedly tune
-against the final test results.
+`valuation/saved_model.evaluation.json` by default, replacing existing output files.
+Training and serving must use compatible dependencies. `requirements-lock.txt`
+records the earlier tested valuation environment, not the entire backend environment.
 
-## CSV contract
+## Training contract
 
-Required columns:
+Required columns are `player_id`, all four model features, `feature_cutoff_date`,
+`valuation_date`, `next_market_value_in_eur`, and `currency` (`EUR`). `season` is
+retained by the pipeline for traceability. Targets must be finite and non-negative;
+feature values can be missing, but invalid or negative values are rejected by training.
+Each player/valuation-date pair must be unique. Cutoff must strictly precede target.
 
-| Columns | Meaning |
-| --- | --- |
-| `player_id` | Stable, non-empty identifier; never a feature |
-| `valuation_date` | Target observation date, parsed in UTC |
-| `feature_cutoff_date` | Latest date contributing to any feature, strictly before the target date |
-| `market_value` | Finite, non-negative EUR target; never a feature |
-| `currency` | Must be `EUR` on every row |
-| `age`, `minutes_played`, `goals`, `assists` | Numeric features; missing allowed, negative/infinite rejected |
-| `position`, `league`, `club` | Categorical features; missing allowed |
+The pipeline selects the first recorded value strictly after June 30, at most 365
+days later, and excludes snapshots without a suitable label. Full-season statistics
+are therefore never paired with a target from earlier in that season. Current
+profile fields are excluded from the model because they are not reliable historical
+snapshots. Do not substitute current or highest valuation for missing labels.
 
-Dates are normalized to days. Every player/date must be unique. Invalid rows fail
-validation rather than being silently dropped. Extra columns are ignored. Source
-provenance cannot be proven from a cutoff column: all statistics must actually
-predate the target. Use historical age and club, and never full-season totals for
-a target earlier in that season. Do not invent absent statistics or cutoff dates.
-Passing, defensive and lagged valuation features are deferred until trustworthy
-historical columns exist. Transfer fees are never the target.
+## Evaluation and exported model
 
-## Training and evaluation
+1. Split distinct target dates approximately 60/20/20 into training, validation and
+   final test. At least three dates are required; whole dates stay together.
+2. Fit numerical median imputation on training rows only. Entirely missing columns
+   use the imputer's zero fallback; this is a modelling fallback, not a measured fact.
+3. Fit median baseline, Random Forest and XGBoost with fixed seed 42.
+4. Select the lowest validation MAE, then evaluate that fitted model on the final
+   test. Export that exact training-only fit; do not silently refit on test rows.
+5. Report EUR MAE/RMSE, WAPE (null for zero total targets), player-balanced MAE,
+   date ranges, player overlap, seen/unseen-player test performance, source hash,
+   missingness and library versions. Negative estimates are clipped to zero in
+   both evaluation and serving.
 
-- Split distinct dates approximately 60/20/20 into training, validation and final
-  test; at least three dates are required and each window retains whole dates.
-- Fit median numeric imputation, constant categorical imputation and one-hot
-  encoding only on training rows. Unseen categories are accepted.
-- Compare median baseline, Random Forest and XGBoost with fixed seed 42.
-- Select by validation MAE. Export the same training-only fit evaluated on the
-  final test, without refitting on validation or test rows.
-- Report MAE and RMSE in EUR and WAPE in percent. WAPE is null if all targets are
-  zero. Also report mean per-player MAE to reduce dominance by frequent players,
-  player overlap, and final-test metrics for seen and unseen players separately.
-- Repeated observations remain correlated. These are descriptive metrics, not
-  independent-sample confidence intervals. Small windows may be unstable. The
-  baseline can win; no model is assumed accurate in advance.
-- Clip negative predictions to zero both in evaluation and serving.
+Repeated-player observations are correlated. These are descriptive metrics, not
+independent-sample confidence intervals. Do not repeatedly tune against the final
+test window. No candidate is presumed accurate; the baseline can win.
 
 ## Prediction interface
 
@@ -69,42 +71,35 @@ historical columns exist. Transfer fees are never the target.
 from valuation import predict_player_value
 
 result = predict_player_value({
-    "age": 22, "minutes_played": 2100, "goals": 4, "assists": None,
-    "position": "Midfielder", "league": "Example League", "club": "Example FC",
+    "age_at_season_start": 22,
+    "minutes_played": 2100,
+    "goals": 4,
+    "assists": None,
 })
 ```
 
-Returns `predicted_value` (numeric), `currency` (`EUR`) and `model` (selected name).
-Every feature key is required; unknown values may be `None`. Extra keys, including
-market value, do not reach the model. Missing or empty artifacts raise
-`FileNotFoundError`; invalid inputs/artifacts raise `ValueError`.
-`VALUATION_MODEL_PATH` selects another artifact. Trusted artifacts are cached and
-reloaded when their modification time or size changes. Never load untrusted
-joblib files. Artifact schema version 1 includes pipeline, features, currency,
-model name and report metadata. Keep training and serving dependencies identical.
+Returns `predicted_value` (actual numeric estimate), `currency` (`EUR`) and `model`
+(selected name). Every feature key is required; unknown values can be `None`.
+Extra fields are ignored, including any target values. A complete cleaned player
+row can be passed directly; recruitment passes the same four canonical fields.
 
-## Verification and remaining work
+For older callers, `age` aliases `age_at_season_start` during prediction only; it
+must mean age on July 1 of the feature season. Conflicting aliases raise an error.
+Training CSVs require the canonical name. Club/league/position are no longer model
+features. Artifact schema is **version 2**; version 1 artifacts must be retrained.
 
-Tests use explicitly synthetic data and temporary directories, and cover actual
-training of all candidates, prediction round trips, target exclusion, unseen
-categories, missing values, temporal splitting, validation, and player weighting.
-They never populate the production model or report with synthetic results.
+`VALUATION_MODEL_PATH` selects a trusted alternate artifact. Missing/empty model
+files raise `FileNotFoundError`; malformed inputs or incompatible models raise
+`ValueError`. Loaded models are cached by path, modification time and file size.
+Joblib files must come from a trusted source.
 
-Dependencies are now installed and all eight tests pass, including real fitting
-of all three candidates, CLI export and prediction round trips. The seeded random
-fixture contains 600 clearly marked testing observations; generated CSVs, models
-and JSON reports live in temporary directories and are automatically removed.
-See `reports/synthetic-testing.md` for results and limits. The all-missing
-categorical case uncovered a dtype bug which is now fixed and regression-tested.
+## Validation and remaining integration
 
-`requirements-lock.txt` records the tested Python 3.14 Linux environment. Use
-`python -m pip install -r valuation/requirements-lock.txt` to reproduce these
-versions on a compatible platform; `requirements.txt` retains broader ranges.
+Synthetic tests train actual candidates in temporary directories and check date
+splits, source cleaning, export/import, input consistency, missing values, eligibility,
+recruitment and HTTP responses. Synthetic accuracy is not real-world accuracy.
+See [pipeline validation](../docs/pipeline-validation.md) for the latest check results.
 
-Next: supply a real CSV satisfying this documented contract, run the training
-command, inspect the generated evaluation, and exercise the
-public function on a real historical example. This requires no contact with other
-developers.
-
-API references consulted: [scikit-learn OneHotEncoder](https://scikit-learn.org/stable/modules/generated/sklearn.preprocessing.OneHotEncoder.html)
-and [XGBoost Python API](https://xgboost.readthedocs.io/en/stable/python/python_api.html).
+The frontend still uses mock data and does not call these endpoints. Before a real
+demo, build the real dataset, retain a trained version-2 artifact, inspect its report,
+restart the API to reload cleaned data, and connect the frontend to the backend.
