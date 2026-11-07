@@ -31,14 +31,21 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `fetchRecommendations`, `getPlayer`, `analyseCustomPlayer`, and `fetchResearch` in `frontend/lib/api.ts`. These functions always call the FastAPI backend.
 
-Assistant reports require a provider key in the backend environment:
+Assistant reports use Ollama, a free local model runner. Install Ollama from
+https://ollama.com, then download the default model:
 
-```env
-OPENAI_API_KEY=your-key-here
-OPENAI_MODEL=gpt-4o-mini
+```bash
+ollama pull llama3.2:3b
 ```
 
-The backend returns an explicit error if the key is not configured; it does not generate mock assistant text.
+The backend uses these optional settings:
+
+```env
+OLLAMA_API_URL=http://localhost:11434
+OLLAMA_MODEL=llama3.2:3b
+```
+
+The status badge shows live data only when Ollama is running and that model is installed. Otherwise it shows demo data and assistant requests return an explicit service-unavailable error; no paid API key is required.
 
 The report prompt must pass only backend-supplied player fields and should keep measured statistics separate from generated opinion. The current mock report follows the same constraint: it interpolates supplied statistics and labels conclusions as fit, strengths, weaknesses, value, and risk rather than inventing new metrics.
 

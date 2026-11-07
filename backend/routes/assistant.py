@@ -1,4 +1,4 @@
-"""Constrained assistant text endpoints backed by the configured LLM provider."""
+"""Constrained assistant text endpoints backed by a local Ollama model."""
 
 import os
 import json
@@ -16,14 +16,7 @@ class Payload(BaseModel):
     data: dict[str, Any]
 
 
-def _mock_mode() -> bool:
-    return os.environ.get("ASSISTANT_MOCK_MODE", "true").strip().lower() == "true"
-
-
 def _llm(data: dict[str, Any], label: str) -> str:
-    key = os.environ.get("OPENAI_API_KEY")
-    if not key:
-        raise HTTPException(status_code=503, detail="OPENAI_API_KEY is not configured")
     prompt = (
         f"Write a concise {label.lower()}. Use only the supplied JSON measurements. "
         "Separate measured numbers from opinions and do not invent statistics.\n"
@@ -31,29 +24,31 @@ def _llm(data: dict[str, Any], label: str) -> str:
     )
     try:
         response = httpx.post(
-            os.environ.get("OPENAI_API_URL", "https://api.openai.com/v1/chat/completions"),
-            headers={"Authorization": "Bearer " + key},
-            json={"model": os.environ.get("OPENAI_MODEL", "gpt-4o-mini"), "messages": [{"role": "user", "content": prompt}], "temperature": 0.2},
+            os.environ.get("OLLAMA_API_URL", "http://localhost:11434") + "/api/chat",
+            json={
+                "model": os.environ.get("OLLAMA_MODEL", "llama3.2:3b"),
+                "messages": [{"role": "user", "content": prompt}],
+                "stream": False,
+                "options": {"temperature": 0.2},
+            },
             timeout=30,
         )
         response.raise_for_status()
-        content = response.json()["choices"][0]["message"]["content"]
+        content = response.json()["message"]["content"]
+    except httpx.ConnectError as error:
+        raise HTTPException(status_code=503, detail="Ollama is not running or the configured model is unavailable") from error
     except (httpx.HTTPError, KeyError, TypeError, ValueError) as error:
-        raise HTTPException(status_code=502, detail="The assistant provider returned an invalid response") from error
+        raise HTTPException(status_code=502, detail="Ollama returned an invalid response") from error
     return str(content)
 
 
 @router.post("/summary")
 def summary(payload: Payload) -> dict[str, str]:
-    if _mock_mode():
-        return {"text": "Summary generated from the supplied research measurements."}
     return {"text": _llm(payload.data, "Evidence summary")}
 
 
 @router.post("/scouting-report")
 def scouting_report(payload: Payload) -> dict[str, str]:
-    if _mock_mode():
-        return {"text": "Scouting report generated from the supplied player measurements."}
     return {"text": _llm(payload.data, "Scouting report")}
 
 
@@ -81,14 +76,11 @@ def _parse_json(text: str) -> dict[str, Any]:
 def hypotheses(payload: Payload) -> dict[str, Any]:
     config = payload.data
     allowed = _allowed()
-    if _mock_mode():
-        proposal = config
-    else:
-        proposal = _parse_json(_llm({
-            "request": config,
-            "allowed_models": allowed["models"],
-            "allowed_features": allowed["features"],
-        }, "research hypothesis as JSON"))
+    proposal = _parse_json(_llm({
+        "request": config,
+        "allowed_models": allowed["models"],
+        "allowed_features": allowed["features"],
+    }, "research hypothesis as JSON"))
     model = proposal.get("model", "previous_value")
     features = proposal.get("features", ["previous_value"])
     if model not in allowed["models"] or not isinstance(features, list) or not set(features).issubset(allowed["features"]):
