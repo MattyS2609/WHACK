@@ -1,5 +1,6 @@
 """Loads the player dataset that the recruitment engine works from."""
 
+import os
 import warnings
 from pathlib import Path
 
@@ -16,8 +17,10 @@ def load_players(path: Path | str | None = None) -> pd.DataFrame:
     missing or empty.
     """
     if path is None:
-        path = config.PLAYERS_CSV
-        if not path.exists() or path.stat().st_size == 0:
+        override = os.environ.get("RECRUITMENT_PLAYERS_CSV")
+        path = Path(override) if override else config.PLAYERS_CSV
+        # Explicit paths should fail visibly rather than falling back to mock data.
+        if not override and (not path.exists() or path.stat().st_size == 0):
             warnings.warn(
                 f"{path} is missing or empty; using sample fixture data instead.",
                 stacklevel=2,

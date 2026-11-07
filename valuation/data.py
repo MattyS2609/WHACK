@@ -2,7 +2,8 @@
 import numpy as np
 import pandas as pd
 
-from .config import CATEGORICAL_FEATURES, NUMERIC_FEATURES, PLAYER_ID_COLUMN, TARGET_COLUMN, TIME_COLUMN
+from .features import OPTIONAL_NUMERIC_FEATURES, SIGNED_FEATURES
+from .config import BASE_FEATURES, CATEGORICAL_FEATURES, NUMERIC_FEATURES, PLAYER_ID_COLUMN, TARGET_COLUMN, TIME_COLUMN
 
 FEATURES = list(NUMERIC_FEATURES + CATEGORICAL_FEATURES)
 
@@ -17,14 +18,31 @@ def feature_frame(frame):
         new = pd.to_numeric(frame["age_at_season_start"], errors="raise")
         if not (old.eq(new) | (old.isna() & new.isna())).all():
             raise ValueError("Conflicting age and age_at_season_start values")
-    missing = sorted(set(FEATURES) - set(frame.columns))
+    frame = frame.copy()
+    # Old callers remain usable, but enhanced predictions need real historical
+    # context. Missing history is imputed, never inferred from current prices.
+    for name in OPTIONAL_NUMERIC_FEATURES + CATEGORICAL_FEATURES:
+        if name not in frame:
+            frame[name] = np.nan
+    has_previous = frame["previous_market_value_in_eur"].notna()
+    if has_previous.any():
+        if not {"previous_valuation_date", "feature_cutoff_date"} <= set(frame):
+            raise ValueError("Previous valuations require previous_valuation_date and feature_cutoff_date")
+        previous = pd.to_datetime(frame["previous_valuation_date"], utc=True, errors="raise")
+        cutoff = pd.to_datetime(frame["feature_cutoff_date"], utc=True, errors="raise")
+        if (has_previous & (previous.isna() | cutoff.isna() | previous.gt(cutoff))).any():
+            raise ValueError("Previous valuation must be dated on or before the feature cutoff")
+        frame["previous_valuation_age_days"] = (cutoff - previous).dt.days.where(has_previous)
+    else:
+        frame["previous_valuation_age_days"] = np.nan
+    missing = sorted(set(BASE_FEATURES) - set(frame.columns))
     if missing:
         raise ValueError(f"Missing feature columns: {', '.join(missing)}")
     result = frame[FEATURES].copy()
     for name in NUMERIC_FEATURES:
         result[name] = pd.to_numeric(result[name], errors="raise").astype(float)
         present = result[name].dropna()
-        if not np.isfinite(present).all() or (present < 0).any():
+        if not np.isfinite(present).all() or (name not in SIGNED_FEATURES and (present < 0).any()):
             raise ValueError(f"{name} must contain finite non-negative numbers or missing values")
     for name in CATEGORICAL_FEATURES:
         # Preserve categorical dtype even when every value is missing.
@@ -37,7 +55,7 @@ def load_data(path):
     if not path.is_file() or path.stat().st_size == 0:
         raise ValueError(f"Cleaned dataset is missing or empty: {path}")
     frame = pd.read_csv(path, dtype={PLAYER_ID_COLUMN: str})
-    required = set(FEATURES + [PLAYER_ID_COLUMN, TARGET_COLUMN, TIME_COLUMN, "currency", "feature_cutoff_date"])
+    required = set(list(BASE_FEATURES) + [PLAYER_ID_COLUMN, TARGET_COLUMN, TIME_COLUMN, "currency", "feature_cutoff_date"])
     missing = sorted(required - set(frame.columns))
     if missing:
         raise ValueError(f"Missing dataset columns: {', '.join(missing)}")

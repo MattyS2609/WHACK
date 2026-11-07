@@ -19,6 +19,7 @@ except ImportError:
     _predict = None
 
 from data.contracts import VALUATION_FEATURES
+from valuation.features import OPTIONAL_INPUTS
 
 
 def predicted_value(player: dict) -> float:
@@ -37,7 +38,12 @@ def predicted_value(player: dict) -> float:
 
 def model_input(player: dict) -> dict:
     """Build Developer 2's model input from a dataset row. Missing values become None."""
-    return {name: _plain(player.get(name)) for name in VALUATION_FEATURES}
+    # Preserve the base contract for old CSVs; forward enriched context when present.
+    extras = [name for name in OPTIONAL_INPUTS if name in player and name != "feature_cutoff_date"]
+    if extras and "feature_cutoff_date" in player:
+        extras.append("feature_cutoff_date")
+    fields = list(VALUATION_FEATURES) + extras
+    return {name: _plain(player.get(name)) for name in fields}
 
 
 def _plain(value):

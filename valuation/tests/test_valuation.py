@@ -75,7 +75,7 @@ class ValuationTests(unittest.TestCase):
     def test_end_to_end_and_target_exclusion(self):
         model = self.root / "model.joblib"
         report = train_model(self.csv, model)
-        self.assertEqual(set(report["validation"]), {"MedianBaseline", "RandomForest", "XGBoost"})
+        self.assertEqual(set(report["validation"]), {"MedianBaseline", "PreviousValueBaseline", "RandomForest", "XGBoost", "XGBoostRegularized", "XGBoostLog"})
         self.assertIsNotNone(report["test_unseen_players"])
         self.assertEqual(report, json.loads(model.with_suffix(".evaluation.json").read_text()))
         artifact = joblib.load(model)

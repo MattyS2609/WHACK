@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .config import MODEL_PATH
+from .config import ARTIFACT_VERSION, MODEL_PATH
 
 
 @lru_cache(maxsize=2)
@@ -14,7 +14,7 @@ def _load_artifact(path, modified_ns, size):
     import joblib
     from .data import FEATURES
     artifact = joblib.load(path)
-    if (not isinstance(artifact, dict) or artifact.get("schema_version") != 2
+    if (not isinstance(artifact, dict) or artifact.get("schema_version") != ARTIFACT_VERSION
             or artifact.get("features") != FEATURES or artifact.get("currency") != "EUR"
             or not isinstance(artifact.get("model"), str)
             or not hasattr(artifact.get("pipeline"), "predict")):
@@ -42,3 +42,23 @@ def predict_player_value(player_data: Mapping[str, Any]) -> dict[str, Any]:
     if not math.isfinite(value):
         raise ValueError("Model returned a non-finite market value")
     return {"predicted_value": max(0.0, value), "currency": "EUR", "model": artifact["model"]}
+
+
+def predict_player_value_with_error_band(player_data: Mapping[str, Any]) -> dict[str, Any]:
+    """Optional descriptive band; not a calibrated confidence/prediction interval.
+
+    The radius is the selected model's 90th-percentile absolute validation error.
+    Validation also selected the model, and temporal/player dependence means there
+    is no guaranteed coverage for this player. The standard three-key API is unchanged.
+    """
+    result = predict_player_value(player_data)
+    path = Path(os.environ.get("VALUATION_MODEL_PATH", MODEL_PATH)).resolve()
+    stat = path.stat()
+    artifact = _load_artifact(str(path), stat.st_mtime_ns, stat.st_size)
+    radius = float(artifact["metadata"]["validation_error_radius_eur"])
+    result["historical_error_band"] = {
+        "lower": max(0.0, result["predicted_value"] - radius),
+        "upper": result["predicted_value"] + radius,
+        "note": "Descriptive validation-error band; no guaranteed individual coverage",
+    }
+    return result

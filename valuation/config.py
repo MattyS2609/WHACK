@@ -13,5 +13,8 @@ TIME_COLUMN = "valuation_date"
 CURRENCY = "EUR"
 
 # Explicit allowlist: IDs, dates, target values and transfer fees are not features.
-NUMERIC_FEATURES = VALUATION_FEATURES
-CATEGORICAL_FEATURES = ()  # Current profile categories are not historical snapshots.
+from .features import OPTIONAL_NUMERIC_FEATURES, CATEGORICAL_FEATURES
+
+BASE_FEATURES = VALUATION_FEATURES
+NUMERIC_FEATURES = BASE_FEATURES + OPTIONAL_NUMERIC_FEATURES
+ARTIFACT_VERSION = 3  # Historical features change the fitted preprocessing contract.
