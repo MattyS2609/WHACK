@@ -1,0 +1,25 @@
+player_id,season,season_start_year,minutes_played,goals,assists,name,position,sub_position,current_club_name,market_value_in_eur,age_at_season_start
+1,2024/25,2024,3240,0,0,Alex Fixture,Goalkeeper,Goalkeeper,Northbridge FC,18000000,29
+2,2024/25,2024,2900,2,1,Ben Sample,Defender,Centre-Back,Northbridge FC,12000000,31
+3,2024/25,2024,2500,3,0,Carl Dummy,Defender,Centre-Back,Northbridge FC,30000000,24
+4,2024/25,2024,2700,1,5,Dan Mock,Defender,Right-Back,Northbridge FC,22000000,27
+5,2024/25,2024,1400,0,1,Eli Stub,Midfield,Defensive Midfield,Northbridge FC,4000000,33
+6,2024/25,2024,2800,5,8,Finn Placeholder,Midfield,Central Midfield,Northbridge FC,45000000,26
+7,2024/25,2024,2300,9,6,Gus Example,Attack,Left Winger,Northbridge FC,50000000,22
+8,2024/25,2024,2600,17,4,Hal Testcase,Attack,Centre-Forward,Northbridge FC,70000000,28
+9,2024/25,2024,3060,0,0,Ian Sketch,Goalkeeper,Goalkeeper,Southport United,9000000,25
+10,2024/25,2024,2950,1,1,Jon Draft,Defender,Centre-Back,Southport United,16000000,23
+11,2024/25,2024,2400,0,3,Kai Outline,Defender,Left-Back,Southport United,7000000,30
+12,2024/25,2024,2600,2,3,Lee Pretend,Midfield,Defensive Midfield,Southport United,14000000,21
+13,2024/25,2024,2100,1,4,Max Proxy,Midfield,Defensive Midfield,Southport United,11000000,24
+14,2024/25,2024,2750,4,6,Ned Trial,Midfield,Central Midfield,Southport United,19000000,29
+15,2024/25,2024,1800,6,5,Oli Demo,Attack,Right Winger,Southport United,25000000,20
+16,2024/25,2024,2200,11,3,Pat Mockup,Attack,Centre-Forward,Southport United,28000000,26
+17,2024/25,2024,3150,0,0,Quin Filler,Goalkeeper,Goalkeeper,Eastgate Athletic,3000000,28
+18,2024/25,2024,3000,4,1,Ray Specimen,Defender,Centre-Back,Eastgate Athletic,6000000,26
+19,2024/25,2024,2900,3,2,Sam Template,Midfield,Defensive Midfield,Eastgate Athletic,5000000,23
+20,2024/25,2024,1200,0,0,Tom Pilot,Midfield,Defensive Midfield,Eastgate Athletic,2500000,27
+21,2024/25,2024,1500,4,7,Uri Sandbox,Midfield,Attacking Midfield,Eastgate Athletic,8000000,19
+22,2024/25,2024,2400,8,9,Vic Prototype,Attack,Left Winger,Eastgate Athletic,9500000,25
+23,2024/25,2024,2700,19,2,Will Model,Attack,Centre-Forward,Eastgate Athletic,12000000,22
+24,2024/25,2024,2800,1,6,Xan Rehearse,Defender,Right-Back,Eastgate Athletic,4500000,24

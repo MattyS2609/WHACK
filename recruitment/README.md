@@ -1,0 +1,64 @@
+# Recruitment engine (Developer 3)
+
+Analyses a club's squad, finds positional needs, and recommends a ranked shortlist of players to sign.
+
+## Setup and tests
+
+From the repository root:
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r recruitment/requirements.txt -r backend/requirements.txt
+python -m pytest recruitment backend
+uvicorn backend.main:app --reload    # API at http://localhost:8000/docs
+```
+
+Until `data/cleaned_players.csv` has data, the engine uses the made-up players in
+`tests/fixtures/sample_players.csv`. Until `valuation/prediction.py` exposes
+`predict_player_value()`, it uses each player's current market value as the prediction.
+
+## Interface
+
+| Function | Used by | Purpose |
+| --- | --- | --- |
+| `recommend_players(requirements)` | `POST /recommendations` | Ranked shortlist with scores and explanations |
+| `analyse_club(club)` | `GET /clubs/{club}/needs` | Squad breakdown and positional needs |
+| `list_clubs()` | `GET /clubs` | Clubs available to select |
+
+Input and output shapes are documented at the top of `recruitment_engine.py` and `club_analysis.py`.
+
+## Scoring
+
+`S = 0.35 × performance + 0.30 × tactical fit + 0.20 × value for money + 0.15 × age/potential`
+
+Each part is a 0–100 percentile against **every player in the requested position**, so a score
+doesn't change depending on who else made the shortlist:
+
+| Part | Measured by |
+| --- | --- |
+| Performance | Goals + assists per 90 (or only the stats in `preferred_attributes`). Players under 900 minutes are treated as 900. |
+| Tactical fit | Minutes played, as evidence of being a regular starter. No tactical data exists in Transfermarkt. |
+| Value for money | `50 + (quality − price) / 2`, where quality is the average of the two above and price is the predicted value's percentile among market values in the position. |
+| Age / potential | Fixed scale: 100 at 21 or under, falling to 0 at 33. |
+
+Weights live in `config.py` and can be overridden per request with `"weights"`. The response
+includes the weights used and any `preferred_attributes` the data can't measure (`ignored_attributes`).
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `config.py` | Column names, position list, weights. Update when Developer 1's schema lands. |
+| `data.py` | Loads the player dataset |
+| `valuation.py` | Wraps Developer 2's `predict_player_value()` |
+| `recruitment_engine.py` | Filtering, ranking, output shape |
+| `scoring.py` | Suitability score and explanations |
+| `club_analysis.py` | Squad breakdown and needs |
+
+## Open questions for the team
+
+- **Schema:** `config.py` follows Developer 1's `data/SCHEMA.md`. Still missing: a league column.
+- **Positions:** using Transfermarkt sub-positions (e.g. "Defensive Midfield"). Developer 4's form must use the same list.
+- **Currency:** all values in EUR.
+- **Budget:** compared against the *predicted* value, not the current Transfermarkt value.
+- **Stats available:** Transfermarkt has goals, assists and minutes, not passing or interceptions, so tactical fit uses simpler measures.
