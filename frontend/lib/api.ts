@@ -7,7 +7,13 @@ export type PlayerStats = {
 };
 
 export type Forecast = { seasons_ahead: number; median: number; low: number; high: number };
-export type Destination = { club: string; window: number; compatibility: number; reason: string };
+export type Destination = { club: string; compatibility_score: number; score_breakdown: Record<string, number>; reasons: string[] };
+export type DestinationWindow = { window: number; status: "ok" | "insufficient_data"; reason?: string; destinations: Destination[] };
+export type ForecastResult = {
+  status: "ok" | "insufficient_data"; current_value: number | null; forecasts: Forecast[];
+  comparables: number; confidence: string; evidence: string[];
+};
+export type SeasonStat = { season: string; age: number | null; minutes_played: number | null; goals: number | null; assists: number | null; season_value: number | null };
 
 export type Player = {
   id: string;
@@ -27,7 +33,14 @@ export type Player = {
   destinations: Destination[];
   strengths: string[];
   weaknesses: string[];
+  seasonStats: SeasonStat[];
+  forecastGrowth: number | null;
+  model: string | null;
+  modelNote: string | null;
+  predictionAsOf: string | null;
 };
+
+export type CustomAnalysis = { player: Player; forecast: ForecastResult; windows: DestinationWindow[] };
 
 export type RecruitmentRequest = {
   club: string;
@@ -37,19 +50,8 @@ export type RecruitmentRequest = {
   attributes: string[];
 };
 
-export type ResearchResult = {
-  id: string;
-  question: string;
-  baseline_mae: number;
-  challenger_mae: number;
-  improvement_eur: number;
-  ci_95: [number, number];
-  seasons_won: string;
-  p_adjusted: number;
-  verdict: "real" | "lucky" | "inconclusive";
-  explanation: string;
-  outcome?: string;
-};
+export type { ResearchResult, ResearchReport } from "@/components/ResearchDetail";
+import type { ResearchReport, ResearchResult } from "@/components/ResearchDetail";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 export type DataMode = "live" | "demo";
@@ -76,6 +78,8 @@ function toPlayer(raw: any): Player {
     score: Number(raw.suitability_score ?? raw.score ?? 0), stats: raw.stats ?? { minutes_played: null, goals: null, assists: null },
     history: raw.valuation_history ?? [], forecasts: raw.forecasts ?? [], destinations: raw.destinations ?? [],
     strengths: raw.strengths ?? [], weaknesses: raw.weaknesses ?? [],
+    seasonStats: raw.season_stats ?? [], forecastGrowth: numberOrNull(raw.forecast_growth_pct),
+    model: raw.model ?? null, modelNote: raw.note ?? null, predictionAsOf: raw.prediction_as_of ?? null,
   };
 }
 
@@ -87,12 +91,16 @@ export async function getPlayer(id: string): Promise<Player> {
   return toPlayer(await request(`/players/${encodeURIComponent(id)}`));
 }
 
-export async function fetchForecast(id: string): Promise<{ forecasts: Forecast[]; evidence: string[]; confidence: string }> {
+export async function fetchForecast(id: string): Promise<ForecastResult> {
   return request(`/players/${encodeURIComponent(id)}/forecast`);
 }
 
-export async function fetchDestinations(id: string, window: number): Promise<{ destinations: Destination[] }> {
+export async function fetchDestinations(id: string, window: number): Promise<DestinationWindow> {
   return request(`/players/${encodeURIComponent(id)}/destinations?window=${window}`);
+}
+
+export async function fetchPositions(): Promise<string[]> {
+  return request("/positions");
 }
 
 export async function fetchClubs(): Promise<string[]> {
@@ -108,19 +116,19 @@ export async function fetchRecommendations(input: RecruitmentRequest): Promise<P
   return (body.recommendations ?? []).map(toPlayer);
 }
 
-export async function analyseCustomPlayer(input: Record<string, unknown>): Promise<Player> {
-  return toPlayer(await request("/custom-player/analyse", { method: "POST", body: JSON.stringify(input) }));
+export async function analyseCustomPlayer(input: Record<string, unknown>): Promise<CustomAnalysis> {
+  const raw = await request<any>("/custom-player/analyse", { method: "POST", body: JSON.stringify(input) });
+  return { player: toPlayer(raw), forecast: raw.forecast, windows: raw.destination_windows ?? [] };
+}
+
+export async function fetchResearchReport(): Promise<ResearchReport> {
+  const body = await request<any>("/research/report");
+  return { results: body.results ?? [], best_model: body.best_model ?? null, limitations: body.limitations ?? [],
+           error_findings: body.error_findings ?? [] };
 }
 
 export async function fetchResearch(): Promise<ResearchResult[]> {
-  return request("/research/report").then((body: any) => (body.results ?? body).map((result: any) => ({
-    id: result.id, question: result.question, baseline_mae: result.metrics?.baseline_mae ?? result.baseline_mae,
-    challenger_mae: result.metrics?.challenger_mae ?? result.challenger_mae,
-    improvement_eur: result.metrics?.improvement_eur ?? result.improvement_eur,
-    ci_95: result.metrics?.ci_95 ?? result.ci_95, seasons_won: result.seasons_won,
-    p_adjusted: result.p_adjusted, verdict: result.verdict, explanation: result.explanation,
-    outcome: result.outcome,
-  })));
+  return (await fetchResearchReport()).results;
 }
 
 export async function proposeHypothesis(data: Record<string, unknown>): Promise<any> {

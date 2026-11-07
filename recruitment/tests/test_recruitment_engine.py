@@ -206,3 +206,19 @@ def test_recommendations_prepare_forecast_data_once(players, monkeypatch):
     recommend_players({"club": "Northbridge FC", "position": "Centre-Forward", "budget": 1e9}, players)
 
     assert len(calls) == 1
+
+
+def test_recommendations_show_market_value_and_predicted_development(players):
+    result = recommend_players({"club": "Northbridge FC", "position": "Centre-Forward", "budget": 1e9}, players)
+
+    first = result["recommendations"][0]
+    assert {"market_value", "forecast_growth_pct"} <= set(first)
+
+
+def test_predicted_value_uses_the_players_serving_valuation(monkeypatch):
+    from recruitment import valuation
+
+    monkeypatch.setattr(valuation, "_predict", lambda inputs: {"predicted_value": 3_000_000})
+    monkeypatch.setattr(valuation, "value_player", lambda pid: {"predicted_value": 42_000_000.0})
+
+    assert valuation.predicted_value({"player_id": 7, "market_value_in_eur": 1}) == 42_000_000

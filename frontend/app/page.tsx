@@ -1,18 +1,35 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import ResearchDetail from "@/components/ResearchDetail";
 import {
   analyseCustomPlayer, fetchClubNeeds, fetchClubs, fetchDataMode, fetchDestinations,
-  fetchForecast, fetchRecommendations, fetchResearch, formatMoney, getPlayer,
+  fetchForecast, fetchPositions, fetchRecommendations, fetchResearchReport, formatMoney, getPlayer,
   fetchResearchAllowed, proposeHypothesis, runHypothesis, searchPlayers, summarizeResearch,
-  type DataMode, type Player, type RecruitmentRequest, type ResearchResult,
+  type CustomAnalysis, type DataMode, type DestinationWindow, type ForecastResult, type Player,
+  type RecruitmentRequest, type ResearchReport,
 } from "@/lib/api";
 
 type View = "valuation" | "recruitment" | "custom" | "research";
 const card = "rounded-2xl border border-line bg-white p-5 shadow-sm";
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Request failed";
-function Money({ value }: { value: number | null }) { return <>{value === null ? "Not available" : formatMoney(value)}</>; }
+function Money({ value }: { value: number | null | undefined }) { return <>{value === null || value === undefined ? "Not available" : formatMoney(value)}</>; }
 function Metric({ label, value }: { label: string; value: ReactNode }) { return <div><p className="text-xs text-muted">{label}</p><p className="mt-1 font-bold">{value}</p></div>; }
+const band = (player: Player) => player.errorBand ? `${formatMoney(player.errorBand.lower)}–${formatMoney(player.errorBand.upper)}` : "Not available";
+const modelLabel = (model: string | null) => ({ PreviousValueBaseline: "Previous-valuation baseline", StatisticsOnlyXGBoost: "Statistics-only XGBoost" } as Record<string, string>)[model ?? ""] ?? model ?? "Not available";
+const show = (value: number | null | undefined) => value === null || value === undefined ? "—" : value.toLocaleString("en-GB");
+
+function usePositions() {
+  const [positions, setPositions] = useState<string[]>([]);
+  useEffect(() => { fetchPositions().then(setPositions).catch(() => setPositions([])); }, []);
+  return positions;
+}
+
+function PositionSelect({ name, value, onChange, positions }: { name?: string; value?: string; onChange?: (value: string) => void; positions: string[] }) {
+  return <select name={name} value={value} defaultValue={value === undefined ? "Central Midfield" : undefined} onChange={(e) => onChange?.(e.target.value)} required>
+    {positions.map((position) => <option key={position}>{position}</option>)}
+  </select>;
+}
 
 function PlayerCard({ player, onSelect }: { player: Player; onSelect: () => void }) {
   return <button onClick={onSelect} className={`${card} w-full text-left transition hover:-translate-y-0.5 hover:shadow-md`}>
@@ -21,54 +38,144 @@ function PlayerCard({ player, onSelect }: { player: Player; onSelect: () => void
   </button>;
 }
 
+function ForecastPanel({ forecast }: { forecast: ForecastResult | null }) {
+  if (!forecast) return <p className="mt-4 text-muted">Loading forecast…</p>;
+  if (forecast.status === "insufficient_data") return <p className="mt-4 text-muted">{forecast.evidence.join(" ")}</p>;
+  return <div className="mt-4 space-y-3">
+    <div className="overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Forecast value range by seasons ahead</caption>
+      <thead><tr><th scope="col" className="py-2">Seasons ahead</th><th scope="col">Low (10%)</th><th scope="col">Median</th><th scope="col">High (90%)</th></tr></thead>
+      <tbody>{forecast.forecasts.map((row) => <tr key={row.seasons_ahead}><th scope="row" className="py-1">{row.seasons_ahead}</th><td>{formatMoney(row.low)}</td><td className="font-bold">{formatMoney(row.median)}</td><td>{formatMoney(row.high)}</td></tr>)}</tbody>
+    </table></div>
+    <p className="text-sm">Confidence: <strong>{forecast.confidence}</strong> · {forecast.comparables} comparable players</p>
+    {forecast.evidence.map((line) => <p key={line} className="text-sm text-muted">{line}</p>)}
+  </div>;
+}
+
+function DestinationList({ result, limit = 8 }: { result: DestinationWindow | null; limit?: number }) {
+  if (!result) return <p className="mt-4 text-muted">Loading destinations…</p>;
+  if (result.status === "insufficient_data") return <p className="mt-4 text-muted">{result.reason}</p>;
+  if (!result.destinations.length) return <p className="mt-4 text-muted">No destination data available.</p>;
+  return <ol className="mt-4 space-y-3">{result.destinations.slice(0, limit).map((destination) => <li key={destination.club}>
+    <p className="font-bold">{destination.club} <span className="ml-2 rounded-full bg-mint px-2 py-0.5 text-xs text-forest">{destination.compatibility_score}/100</span></p>
+    <p className="text-sm text-muted">{destination.reasons.join(" · ")}</p>
+  </li>)}</ol>;
+}
+
+function WindowTabs({ window, setWindow }: { window: number; setWindow: (value: number) => void }) {
+  const labels = ["Next window", "In one season", "In two seasons"];
+  return <div role="tablist" aria-label="Transfer window" className="flex flex-wrap gap-2">{labels.map((label, item) => <button key={label} role="tab" aria-selected={window === item} onClick={() => setWindow(item)} className={`rounded-lg px-3 py-2 text-sm ${window === item ? "bg-forest text-white" : "bg-paper"}`}>{label}</button>)}</div>;
+}
+
 function Valuation({ player, setPlayer }: { player: Player | null; setPlayer: (player: Player) => void }) {
   const [query, setQuery] = useState(""); const [players, setPlayers] = useState<Player[]>([]);
-  const [forecast, setForecast] = useState<any>(null); const [destinations, setDestinations] = useState<any[]>([]);
-  const [window, setWindow] = useState(0); const [error, setError] = useState("");
-  useEffect(() => { searchPlayers(query).then(setPlayers).catch((e) => setError(errorText(e))); }, [query]);
+  const [forecast, setForecast] = useState<ForecastResult | null>(null); const [destinations, setDestinations] = useState<DestinationWindow | null>(null);
+  const [window, setWindow] = useState(0); const [error, setError] = useState(""); const [searching, setSearching] = useState(false);
+  useEffect(() => { setSearching(true); searchPlayers(query).then(setPlayers).catch((e) => setError(errorText(e))).finally(() => setSearching(false)); }, [query]);
   const playerId = player?.id;
   useEffect(() => {
     if (!playerId) return;
-    setError(""); setForecast(null); setDestinations([]);
-    Promise.all([getPlayer(playerId), fetchForecast(playerId), fetchDestinations(playerId, window)])
-      .then(([profile, next, places]) => { setPlayer({ ...profile, forecasts: next.forecasts }); setForecast(next); setDestinations(places.destinations); })
+    setError(""); setForecast(null);
+    Promise.all([getPlayer(playerId), fetchForecast(playerId)])
+      .then(([profile, next]) => { setPlayer({ ...profile, forecasts: next.forecasts }); setForecast(next); })
       .catch((e) => setError(errorText(e)));
-  }, [playerId, window, setPlayer]);
+  }, [playerId, setPlayer]);
+  useEffect(() => {
+    if (!playerId) return;
+    setDestinations(null);
+    fetchDestinations(playerId, window).then(setDestinations).catch((e) => setError(errorText(e)));
+  }, [playerId, window]);
   return <section><div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="eyebrow">Player valuation</p><h1>Know the value behind the name.</h1></div><input aria-label="Search players" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search players..." className="rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-forest" /></div>
-    {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}<div className="grid gap-5 lg:grid-cols-[320px_1fr]"><div className="space-y-3">{players.map((item) => <PlayerCard key={item.id} player={item} onSelect={() => setPlayer(item)} />)}{!players.length && <p className="text-muted">No players found.</p>}</div>
-      {player ? <div className="space-y-5"><div className={card}><p className="eyebrow">Selected profile</p><h2>{player.name}</h2><p className="mt-1 text-muted">{player.age} · {player.position} · {player.club}</p><div className="mt-6 grid gap-4 sm:grid-cols-3"><Metric label="Predicted value" value={<Money value={player.predictedValue} />} /><Metric label="Error band" value={player.errorBand ? `${formatMoney(player.errorBand.lower)}–${formatMoney(player.errorBand.upper)}` : "Not available"} /><Metric label="Measured output" value={`${player.stats.goals ?? "—"} goals · ${player.stats.assists ?? "—"} assists`} /></div></div>
-        <div className={card}><h3>Value history & forecast</h3>{forecast ? <div className="mt-4 space-y-2">{[...player.history.map((p) => `${p.date}: ${formatMoney(p.value)}`), ...forecast.forecasts.map((p: any) => `${p.seasons_ahead} seasons: ${formatMoney(p.low)}–${formatMoney(p.high)} (median ${formatMoney(p.median)})`)].map((item) => <p key={item} className="text-sm">{item}</p>)}</div> : <p className="mt-4 text-muted">Loading forecast…</p>}</div>
-        <div className={card}><div className="flex flex-wrap gap-2">{[0, 1, 2].map((item) => <button key={item} onClick={() => setWindow(item)} className={`rounded-lg px-3 py-2 text-sm ${window === item ? "bg-forest text-white" : "bg-paper"}`}>Window {item}</button>)}</div>{destinations.length ? <div className="mt-4 space-y-3">{destinations.map((destination) => <div key={destination.club}><p className="font-bold">{destination.club}</p><p className="text-sm text-muted">{destination.reasons?.join(" ")}</p></div>)}</div> : <p className="mt-4 text-muted">No destination data available.</p>}</div>
+    {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
+    <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><div className="space-y-3">{players.map((item) => <PlayerCard key={item.id} player={item} onSelect={() => setPlayer(item)} />)}{!players.length && <p className="text-muted">{searching ? "Searching…" : "No players found."}</p>}</div>
+      {player ? <div className="space-y-5">
+        <div className={card}><p className="eyebrow">Selected profile</p><h2>{player.name}</h2><p className="mt-1 text-muted">{player.age} · {player.position} · {player.club} · {player.league}</p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-4"><Metric label="Predicted value" value={<Money value={player.predictedValue} />} /><Metric label="Error band (validation)" value={band(player)} /><Metric label="Current market value" value={<Money value={player.value} />} /><Metric label="Model" value={modelLabel(player.model)} /></div>
+          {player.predictionAsOf && <p className="mt-3 text-xs text-muted">Prediction uses information available on {player.predictionAsOf}.</p>}
+        </div>
+        <div className={card}><h3>Performance and valuation trajectory</h3>{player.seasonStats.length ? <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Season-by-season statistics</caption>
+          <thead><tr><th scope="col" className="py-2">Season</th><th scope="col">Minutes</th><th scope="col">Goals</th><th scope="col">Assists</th><th scope="col">Value at season end</th></tr></thead>
+          <tbody>{player.seasonStats.map((row) => <tr key={row.season}><th scope="row" className="py-1">{row.season}</th><td>{show(row.minutes_played)}</td><td>{show(row.goals)}</td><td>{show(row.assists)}</td><td><Money value={row.season_value} /></td></tr>)}</tbody></table></div> : <p className="mt-4 text-muted">No season statistics available.</p>}
+          {player.history.length > 0 && <p className="mt-3 text-sm text-muted">{player.history.length} recorded valuations, latest {formatMoney(player.history[player.history.length - 1].value)} on {player.history[player.history.length - 1].date}.</p>}
+        </div>
+        <div className={card}><h3>Forecast: next one to three seasons</h3><ForecastPanel forecast={forecast} /></div>
+        <div className={card}><h3 className="mb-3">Potential destinations</h3><WindowTabs window={window} setWindow={setWindow} /><DestinationList result={destinations} /><p className="mt-3 text-xs text-muted">Estimated suitability from estimated budgets and squad needs, not confirmed club interest.</p></div>
       </div> : <div className={`${card} grid min-h-64 place-items-center text-center text-muted`}>Select a player to inspect their value history and forecast.</div>}</div>
   </section>;
 }
 
 function Recruitment() {
-  const [clubs, setClubs] = useState<string[]>([]); const [results, setResults] = useState<Player[]>([]); const [needs, setNeeds] = useState<any>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
+  const positions = usePositions();
+  const [clubs, setClubs] = useState<string[]>([]); const [results, setResults] = useState<Player[]>([]); const [needs, setNeeds] = useState<any>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(false); const [ran, setRan] = useState(false);
   const [request, setRequest] = useState<RecruitmentRequest>({ club: "", position: "Central Midfield", budget: 35000000, maxAge: 25, attributes: [] });
   useEffect(() => { fetchClubs().then((items) => { setClubs(items); if (items[0]) setRequest((old) => ({ ...old, club: items[0] })); }).catch((e) => setError(errorText(e))); }, []);
   useEffect(() => { if (request.club) fetchClubNeeds(request.club).then(setNeeds).catch((e) => setError(errorText(e))); }, [request.club]);
-  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(""); try { setResults(await fetchRecommendations(request)); } catch (e) { setError(errorText(e)); } finally { setLoading(false); } }
-  return <section><p className="eyebrow">Club recruitment</p><h1>Turn a squad need into a shortlist.</h1>{error && <p role="alert" className="mt-4 text-red-700">{error}</p>}<form onSubmit={submit} className={`${card} mt-6 grid gap-4 md:grid-cols-4`}><label>Club<select value={request.club} onChange={(e) => setRequest({ ...request, club: e.target.value })}>{clubs.map((club) => <option key={club}>{club}</option>)}</select></label><label>Position<input value={request.position} onChange={(e) => setRequest({ ...request, position: e.target.value })} /></label><label>Budget (€)<input type="number" value={request.budget} onChange={(e) => setRequest({ ...request, budget: Number(e.target.value) })} /></label><label>Max age<input type="number" value={request.maxAge} onChange={(e) => setRequest({ ...request, maxAge: Number(e.target.value) })} /></label><button className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-4" disabled={loading}>{loading ? "Ranking… this can take a minute" : "Rank targets"}</button></form>
+  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(""); try { setResults(await fetchRecommendations(request)); setRan(true); } catch (e) { setError(errorText(e)); } finally { setLoading(false); } }
+  return <section><p className="eyebrow">Club recruitment</p><h1>Turn a squad need into a shortlist.</h1>{error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
+    <form onSubmit={submit} className={`${card} mt-6 grid gap-4 md:grid-cols-4`}><label>Club<select value={request.club} onChange={(e) => setRequest({ ...request, club: e.target.value })}>{clubs.map((club) => <option key={club}>{club}</option>)}</select></label><label>Position<PositionSelect value={request.position} positions={positions} onChange={(position) => setRequest({ ...request, position })} /></label><label>Budget (€)<input type="number" min={1} value={request.budget} onChange={(e) => setRequest({ ...request, budget: Number(e.target.value) })} /></label><label>Max age<input type="number" min={15} value={request.maxAge} onChange={(e) => setRequest({ ...request, maxAge: Number(e.target.value) })} /></label><button className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-4" disabled={loading || !request.club}>{loading ? "Ranking…" : "Rank targets"}</button></form>
     {needs && <div className={`${card} mt-6`}><h2>Squad needs</h2><p className="mt-2">{needs.needs?.join(", ") || "No urgent needs."}</p>{needs.positions?.filter((item: any) => item.need_level !== "none").map((item: any) => <p key={item.position} className="mt-2 text-sm"><strong>{item.position}</strong>: {item.reasons.join(" ")}</p>)}</div>}
-    <div className="mt-6 grid gap-4 md:grid-cols-2">{results.map((item) => <div key={item.id} className={card}><PlayerCard player={item} onSelect={() => undefined} />{item.strengths.concat(item.weaknesses).map((reason) => <p key={reason} className="mt-2 text-sm text-muted">{reason}</p>)}</div>)}{!loading && !results.length && <p className="text-muted">Run a brief to see ranked targets and their reasons.</p>}</div></section>;
+    <div className="mt-6 grid gap-4 md:grid-cols-2">{results.map((item) => <div key={item.id} className={card}>
+      <div className="flex items-start justify-between gap-3"><div><p className="font-bold">{item.name}</p><p className="text-sm text-muted">{item.position} · {item.club} · age {item.age}</p></div><span className="rounded-full bg-mint px-2 py-1 text-xs font-bold text-forest">{item.score}/100</span></div>
+      <div className="mt-4 grid grid-cols-3 gap-3 text-sm"><Metric label="Predicted value" value={<Money value={item.predictedValue} />} /><Metric label="Market value" value={<Money value={item.value} />} /><Metric label="Forecast, 1 season" value={item.forecastGrowth === null ? "—" : `${item.forecastGrowth > 0 ? "+" : ""}${item.forecastGrowth}%`} /></div>
+      <p className="mt-3 text-xs text-muted">{show(item.stats.minutes_played)} minutes · {show(item.stats.goals)} goals · {show(item.stats.assists)} assists</p>
+      {item.strengths.concat(item.weaknesses).map((reason) => <p key={reason} className="mt-2 text-sm text-muted">{reason}</p>)}
+    </div>)}{!loading && !results.length && <p className="text-muted">{ran ? "No players match this brief. Try a higher budget or age limit." : "Run a brief to see ranked targets and their reasons."}</p>}</div></section>;
 }
 
 function Custom() {
-  const [player, setPlayer] = useState<Player | null>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
-  async function submit(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); setLoading(true); setError(""); const values = Object.fromEntries(new FormData(event.currentTarget)); try { setPlayer(await analyseCustomPlayer({ ...values, age: Number(values.age), minutes_played: Number(values.minutes_played), goals: Number(values.goals), assists: Number(values.assists) })); } catch (e) { setError(errorText(e)); } finally { setLoading(false); } }
-  return <section><p className="eyebrow">Custom player analysis</p><h1>Test a profile before you scout it.</h1>{error && <p role="alert" className="mt-4 text-red-700">{error}</p>}<form onSubmit={submit} className={`${card} mt-6 grid gap-4 md:grid-cols-2`}>{["name", "age", "position", "minutes_played", "goals", "assists"].map((field) => <label key={field}>{field.replaceAll("_", " ")}<input name={field} required={field !== "position"} defaultValue={field === "position" ? "Central Midfield" : ""} /></label>)}<button disabled={loading} className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-2">{loading ? "Analysing…" : "Analyse profile"}</button></form>{player && <div className={`${card} mt-6`}><h2>{player.name}</h2><div className="mt-4 grid gap-4 sm:grid-cols-2"><Metric label="Predicted value" value={<Money value={player.predictedValue} />} /><Metric label="Error band" value={player.errorBand ? `${formatMoney(player.errorBand.lower)}–${formatMoney(player.errorBand.upper)}` : "Not available"} /></div></div>}</section>;
+  const positions = usePositions();
+  const [analysis, setAnalysis] = useState<CustomAnalysis | null>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(false); const [window, setWindow] = useState(0);
+  const optional = (value: FormDataEntryValue | undefined) => value === undefined || value === "" ? null : Number(value);
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setLoading(true); setError("");
+    const values = Object.fromEntries(new FormData(event.currentTarget));
+    try {
+      setAnalysis(await analyseCustomPlayer({ name: values.name, position: values.position, age: Number(values.age),
+        minutes_played: optional(values.minutes_played), goals: optional(values.goals), assists: optional(values.assists),
+        previous_value: optional(values.previous_value) }));
+      setWindow(0);
+    } catch (e) { setError(errorText(e)); } finally { setLoading(false); }
+  }
+  const player = analysis?.player;
+  return <section><p className="eyebrow">Custom player analysis</p><h1>Test a profile before you scout it.</h1>{error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
+    <form onSubmit={submit} className={`${card} mt-6 grid gap-4 md:grid-cols-2`}>
+      <label>Name<input name="name" required /></label>
+      <label>Position<PositionSelect name="position" positions={positions} /></label>
+      <label>Age<input name="age" type="number" min={15} max={45} step="0.1" required /></label>
+      <label>Minutes played (optional)<input name="minutes_played" type="number" min={0} /></label>
+      <label>Goals (optional)<input name="goals" type="number" min={0} /></label>
+      <label>Assists (optional)<input name="assists" type="number" min={0} /></label>
+      <label className="md:col-span-2">Previous market value in € (optional; much more accurate when known)<input name="previous_value" type="number" min={0} /></label>
+      <button disabled={loading} className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-2">{loading ? "Analysing…" : "Analyse profile"}</button>
+    </form>
+    {player && analysis && <div className="mt-6 space-y-5">
+      <div className={card}><h2>{player.name}</h2><div className="mt-4 grid gap-4 sm:grid-cols-3"><Metric label="1. Current value estimate" value={<Money value={player.predictedValue} />} /><Metric label="Error band (validation)" value={band(player)} /><Metric label="Model" value={modelLabel(player.model)} /></div>{player.modelNote && <p className="mt-3 text-sm text-muted">{player.modelNote}</p>}</div>
+      <div className={card}><h3>2. Future value</h3><ForecastPanel forecast={analysis.forecast} /></div>
+      <div className={card}><h3 className="mb-3">3–4. Suitable clubs now and in later windows</h3><WindowTabs window={window} setWindow={setWindow} /><DestinationList result={analysis.windows[window] ?? null} /></div>
+    </div>}</section>;
 }
 
 function Research() {
-  const [results, setResults] = useState<ResearchResult[]>([]); const [error, setError] = useState(""); const [summary, setSummary] = useState(""); const [running, setRunning] = useState(false);
-  useEffect(() => { fetchResearch().then(setResults).catch((e) => setError(errorText(e))); }, []);
-  async function runAssistant() { setRunning(true); setError(""); try { const allowed = await fetchResearchAllowed(); const features = ["previous_value", "age_at_season_start"].filter((item) => allowed.features.includes(item)); const model = Math.random() < 0.1 ? "random_forest" : "xgboost"; if (!allowed.models.includes(model)) throw new Error(`${model === "xgboost" ? "XGBoost" : "Random Forest"} is not available in the backend environment.`); const proposed = await proposeHypothesis({ question: "Do the supplied features improve valuation?", model, features }); const hypothesis = proposed.hypotheses[0]; const result = await runHypothesis(hypothesis); setResults((old) => [...old, result]); setSummary(await summarizeResearch(result)); } catch (e) { setError(errorText(e)); } finally { setRunning(false); } }
-  return <section className="space-y-8"><div className="relative overflow-hidden rounded-[2rem] bg-forest p-7 text-white shadow-2xl shadow-forest/20 md:p-11"><div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime opacity-20 blur-3xl" /><div className="relative max-w-3xl"><div className="mb-8 flex items-center gap-3 text-xs font-bold uppercase tracking-[.18em] text-lime"><span className="pulse-dot h-2 w-2 rounded-full bg-lime" /> Ollama research studio</div><p className="eyebrow !text-lime/70">AI research lead</p><h1 className="mt-3 max-w-2xl text-white">Turn a question into evidence.</h1><p className="mt-5 max-w-xl text-base leading-7 text-white/70">Ask the assistant to propose a valuation hypothesis, run it against unseen seasons, and explain whether the result is real, lucky, or inconclusive.</p><div className="mt-8 flex flex-wrap items-center gap-4"><button onClick={runAssistant} disabled={running} className="rounded-xl bg-lime px-5 py-3.5 font-bold text-forest shadow-lg shadow-black/10 hover:-translate-y-0.5">{running ? "Running experiment…" : "Ask the assistant to test a hypothesis"} </button><span className="text-sm text-white/50">XGBoost default · Random Forest 10% of runs</span></div></div></div>{error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</p>}{summary && <div className={`${card} border-lime/50 bg-[#f7fbe9]`}><div className="flex items-center justify-between gap-3"><div><p className="eyebrow">Assistant readout</p><h2 className="mt-1">What the evidence says</h2></div><span className="rounded-full bg-lime px-3 py-1 text-xs font-bold text-forest">New analysis</span></div><p className="mt-4 max-w-3xl leading-7 text-muted">{summary}</p></div>}<div><div className="mb-4 flex items-end justify-between gap-4"><div><p className="eyebrow">Research archive</p><h2 className="mt-1 text-2xl">Evidence ledger</h2></div><span className="text-sm text-muted">{results.length} experiments</span></div><div className="space-y-4">{results.map((result) => <article key={result.id} className={`${card} transition hover:-translate-y-0.5 hover:shadow-md`}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-muted">{result.id}</p><h2 className="mt-1 text-xl">{result.question}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${result.verdict === "real" ? "bg-mint text-forest" : result.verdict === "lucky" ? "bg-[#fff0c7] text-[#815b00]" : "bg-paper text-muted"}`}>{result.verdict}</span></div><div className="mt-6 grid gap-4 sm:grid-cols-4"><Metric label="Baseline MAE" value={<Money value={result.baseline_mae} />} /><Metric label="Challenger MAE" value={<Money value={result.challenger_mae} />} /><Metric label="Seasons won" value={result.seasons_won} /><Metric label="Outcome" value={result.outcome ?? "Not reported"} /></div><p className="mt-4 text-sm leading-6 text-muted">{result.explanation}</p></article>)}</div></div></section>;
+  const [report, setReport] = useState<ResearchReport | null>(null); const [error, setError] = useState(""); const [summary, setSummary] = useState(""); const [running, setRunning] = useState(false); const [open, setOpen] = useState<string | null>(null);
+  const load = () => fetchResearchReport().then(setReport).catch((e) => setError(errorText(e)));
+  useEffect(() => { load(); }, []);
+  async function runAssistant() { setRunning(true); setError(""); try { const allowed = await fetchResearchAllowed(); const features = ["previous_value", "age_at_season_start"].filter((item) => allowed.features.includes(item) || item === "previous_value"); const model = Math.random() < 0.1 ? "random_forest" : "xgboost"; if (!allowed.models.includes(model)) throw new Error(`${model === "xgboost" ? "XGBoost" : "Random Forest"} is not available in the backend environment.`); const proposed = await proposeHypothesis({ question: "Do the supplied features improve valuation?", model, features }); const result = await runHypothesis(proposed.hypotheses[0]); await load(); setOpen(result.id); setSummary(await summarizeResearch(result)); } catch (e) { setError(errorText(e)); } finally { setRunning(false); } }
+  const results = report?.results ?? [];
+  return <section className="space-y-8"><div className="relative overflow-hidden rounded-[2rem] bg-forest p-7 text-white shadow-2xl shadow-forest/20 md:p-11"><div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime opacity-20 blur-3xl" /><div className="relative max-w-3xl"><div className="mb-8 flex items-center gap-3 text-xs font-bold uppercase tracking-[.18em] text-lime"><span className="pulse-dot h-2 w-2 rounded-full bg-lime" /> Research studio</div><p className="eyebrow !text-lime/70">AI research lead</p><h1 className="mt-3 max-w-2xl text-white">Turn a question into evidence.</h1><p className="mt-5 max-w-xl text-base leading-7 text-white/70">Ask the assistant to propose a valuation hypothesis, run it against unseen seasons, and explain whether the result is real, lucky, or inconclusive.</p><div className="mt-8 flex flex-wrap items-center gap-4"><button onClick={runAssistant} disabled={running} className="rounded-xl bg-lime px-5 py-3.5 font-bold text-forest shadow-lg shadow-black/10 hover:-translate-y-0.5">{running ? "Running experiment… (about a minute)" : "Ask the assistant to test a hypothesis"}</button></div></div></div>
+    {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</p>}
+    {summary && <div className={`${card} border-lime/50 bg-[#f7fbe9]`}><p className="eyebrow">Assistant readout</p><h2 className="mt-1">What the evidence says</h2><p className="mt-4 max-w-3xl whitespace-pre-line leading-7 text-muted">{summary}</p></div>}
+    {report?.error_findings?.length ? <div className={card}><p className="eyebrow">Error analysis</p><h2 className="mt-1">Where the best model goes wrong</h2><ul className="mt-4 list-disc space-y-2 pl-5 text-sm">{report.error_findings.map((finding) => <li key={finding.text}>{finding.text}</li>)}</ul></div> : null}
+    <div><div className="mb-4 flex items-end justify-between gap-4"><div><p className="eyebrow">Research archive</p><h2 className="mt-1 text-2xl">Evidence ledger</h2></div><span className="text-sm text-muted">{report ? `${results.length} hypotheses` : "Loading…"}</span></div>
+      <div className="space-y-4">{results.map((result) => <article key={result.id} className={card}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-muted">{result.id}</p><h2 className="mt-1 text-xl">{result.question}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${result.verdict === "real" ? "bg-mint text-forest" : result.verdict === "lucky" ? "bg-[#fff0c7] text-[#815b00]" : "bg-paper text-muted"}`}>{result.verdict}</span></div>
+        <div className="mt-6 grid gap-4 sm:grid-cols-4"><Metric label="Improvement" value={<Money value={result.improvement_eur} />} /><Metric label="95% interval" value={result.ci_95 ? `${formatMoney(result.ci_95[0])} to ${formatMoney(result.ci_95[1])}` : "—"} /><Metric label="Seasons won" value={result.seasons_won} /><Metric label="Adjusted p" value={result.p_adjusted?.toFixed(3) ?? "—"} /></div>
+        <p className="mt-4 text-sm leading-6 text-muted">{result.explanation}</p>
+        <button aria-expanded={open === result.id} onClick={() => setOpen(open === result.id ? null : result.id)} className="mt-4 text-sm font-bold text-forest underline">{open === result.id ? "Hide evidence" : "Show evidence"}</button>
+        {open === result.id && <div className="mt-4"><ResearchDetail result={result} bestModel={report?.best_model} limitations={report?.limitations} /></div>}
+      </article>)}{report && !results.length && <p className="text-muted">No research results yet. Run python -m research.run.</p>}</div></div></section>;
 }
 
 export default function Home() {
   const [view, setView] = useState<View>("research"); const [player, setPlayer] = useState<Player | null>(null); const [dataMode, setDataMode] = useState<DataMode>("demo");
   useEffect(() => { fetchDataMode().then(setDataMode).catch(() => undefined); }, []);
-  return <main className="min-h-screen"><header className="border-b border-line/80 bg-white/80 backdrop-blur"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5"><div><strong className="text-xl tracking-tight text-forest">scoutly<span className="text-lime">.</span></strong><span className="ml-4 hidden text-sm text-muted sm:inline">Football intelligence workspace</span></div><span className={`rounded-full px-3 py-1.5 text-xs font-bold ${dataMode === "live" ? "bg-mint text-forest" : "bg-[#fff0c7] text-[#815b00]"}`}>{dataMode === "live" ? "Live data" : "Demo data"}</span></div></header><div className="mx-auto flex max-w-7xl gap-8 px-5 py-8 md:py-10"><nav className="hidden w-48 shrink-0 space-y-2 md:block"><p className="mb-4 px-3 text-xs font-bold uppercase tracking-widest text-muted">Workspace</p>{([["research", "AI research"], ["valuation", "Player valuation"], ["recruitment", "Club recruitment"], ["custom", "Custom analysis"]] as [View, string][]).map(([id, label]) => <button key={id} onClick={() => setView(id)} className={`w-full rounded-xl px-3 py-3 text-left text-sm font-bold ${view === id ? "bg-forest text-white shadow-lg shadow-forest/15" : "text-muted hover:bg-white hover:text-forest"}`}>{label}</button>)}</nav><div className="min-w-0 flex-1">{view === "valuation" && <Valuation player={player} setPlayer={setPlayer} />}{view === "recruitment" && <Recruitment />}{view === "custom" && <Custom />}{view === "research" && <Research />}</div></div></main>;
+  return <main className="min-h-screen"><header className="border-b border-line/80 bg-white/80 backdrop-blur"><div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5"><div><strong className="text-xl tracking-tight text-forest">scoutly<span className="text-lime">.</span></strong><span className="ml-4 hidden text-sm text-muted sm:inline">Football intelligence workspace</span></div><span className={`rounded-full px-3 py-1.5 text-xs font-bold ${dataMode === "live" ? "bg-mint text-forest" : "bg-[#fff0c7] text-[#815b00]"}`}>{dataMode === "live" ? "Assistant: Ollama" : "Assistant: offline templates"}</span></div></header><div className="mx-auto flex max-w-7xl gap-8 px-5 py-8 md:py-10"><nav className="hidden w-48 shrink-0 space-y-2 md:block"><p className="mb-4 px-3 text-xs font-bold uppercase tracking-widest text-muted">Workspace</p>{([["research", "AI research"], ["valuation", "Player valuation"], ["recruitment", "Club recruitment"], ["custom", "Custom analysis"]] as [View, string][]).map(([id, label]) => <button key={id} onClick={() => setView(id)} className={`w-full rounded-xl px-3 py-3 text-left text-sm font-bold ${view === id ? "bg-forest text-white shadow-lg shadow-forest/15" : "text-muted hover:bg-white hover:text-forest"}`}>{label}</button>)}</nav>
+    <div className="min-w-0 flex-1"><nav className="mb-6 flex gap-2 overflow-x-auto md:hidden" aria-label="Workspace">{([["research", "Research"], ["valuation", "Players"], ["recruitment", "Clubs"], ["custom", "Custom"]] as [View, string][]).map(([id, label]) => <button key={id} onClick={() => setView(id)} className={`shrink-0 rounded-lg px-3 py-2 text-sm font-bold ${view === id ? "bg-forest text-white" : "bg-white text-muted"}`}>{label}</button>)}</nav>{view === "valuation" && <Valuation player={player} setPlayer={setPlayer} />}{view === "recruitment" && <Recruitment />}{view === "custom" && <Custom />}{view === "research" && <Research />}</div></div></main>;
 }

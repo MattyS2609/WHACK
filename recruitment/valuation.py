@@ -21,11 +21,21 @@ except ImportError:
 from data.contracts import VALUATION_FEATURES
 from valuation.features import OPTIONAL_INPUTS
 
+try:
+    from valuation.serving import value_player
+except ImportError:
+    value_player = None
+
 
 def predicted_value(player: dict) -> float:
     """Return the predicted market value (EUR) for one player record, or NaN if unknown."""
     if _predict is not None:
         try:
+            # The player's serving row carries the previous valuation the selected model needs;
+            # without it the baseline would return the training median for everyone.
+            served = value_player(player.get(config.COLUMNS["player_id"])) if value_player else None
+            if served is not None:
+                return float(served["predicted_value"])
             return float(_predict(model_input(player))["predicted_value"])
         except FileNotFoundError:
             warnings.warn(

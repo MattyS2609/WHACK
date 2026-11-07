@@ -1,6 +1,7 @@
 """Player profile and custom-analysis endpoints."""
 
 from functools import lru_cache
+import unicodedata
 from pathlib import Path
 
 import pandas as pd
@@ -50,10 +51,32 @@ def _profile(row: pd.Series) -> dict:
     }
 
 
+def _fold(text: str) -> str:
+    """Lower-case text without accents, so "kokcu" matches "Kökçü"."""
+    return "".join(c for c in unicodedata.normalize("NFKD", str(text)) if not unicodedata.combining(c)).casefold()
+
+
+def _season_stats(player_id: str) -> list[dict]:
+    """Minutes, goals, assists and end-of-season value for every season in the data, oldest first."""
+    frame = _all_players()
+    rows = frame[frame["player_id"].astype(str) == str(player_id)].sort_values("season_start_year")
+    value_column = "historical_market_value_in_eur" if "historical_market_value_in_eur" in rows else "market_value_in_eur"
+
+    def plain(value):
+        return None if pd.isna(value) else float(value)
+
+    return [{"season": str(row.get("season", row["season_start_year"])), "age": plain(row.get("age_at_season_start")),
+             "minutes_played": plain(row.get("minutes_played")), "goals": plain(row.get("goals")),
+             "assists": plain(row.get("assists")), "season_value": plain(row.get(value_column))}
+            for row in rows.to_dict("records")]
+
+
 @router.get("/players")
 def search_players(search: str = Query(default="", max_length=100)) -> list[dict]:
+    """Up to 50 active players whose name contains `search`, ignoring case and accents."""
     frame = _players()
-    mask = frame["name"].astype(str).str.contains(search, case=False, na=False) if search else pd.Series(True, index=frame.index)
+    query = _fold(search)
+    mask = frame["name"].map(_fold).str.contains(query, regex=False, na=False) if query else pd.Series(True, index=frame.index)
     return [_profile(row) for _, row in frame.loc[mask].drop_duplicates("player_id").head(50).iterrows()]
 
 
@@ -64,6 +87,7 @@ def player_profile(player_id: str) -> dict:
     if matches.empty:
         raise HTTPException(status_code=404, detail=f"Player {player_id} was not found")
     profile = _profile(matches.iloc[0])
+    profile["season_stats"] = _season_stats(player_id)
     history_path = Path("data/processed/valuation_history.csv")
     if history_path.exists():
         history = pd.read_csv(history_path)

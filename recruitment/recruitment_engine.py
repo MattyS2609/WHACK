@@ -131,6 +131,8 @@ def _to_recommendation(player: dict, requirements: dict) -> dict:
         "position": str(player[COL["position"]]),
         "club": str(player[COL["club"]]),
         "predicted_value": int(player["predicted_value"]),
+        "market_value": int(player[COL["market_value"]]) if pd.notna(player.get(COL["market_value"])) else None,
+        "forecast_growth_pct": round(float(player.get("forecast_growth_pct", 0.0)), 1),
         "suitability_score": int(player["suitability_score"]),
         "score_breakdown": {name: round(player[name]) for name in config.WEIGHTS},
         "stats": _stats(player),

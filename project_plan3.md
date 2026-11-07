@@ -54,18 +54,18 @@ All 206 tests pass and the frontend builds. Every Developer 3 endpoint works on 
 
 ## Milestone 2: dashboards match brief §7
 
-- [ ] **2.1 Mount `ResearchDetail` (E3).** Each result can be expanded to show per-season evidence, the final season, the chance baseline, the best model's error breakdowns and feature importance, and the limitations. *Accept:* the build passes, and the research page receives `best_model`.
-- [ ] **2.2 Player dashboard (G1, E7).**
+- [x] **2.1 Mount `ResearchDetail` (E3).** Each result can be expanded to show per-season evidence, the final season, the chance baseline, the best model's error breakdowns and feature importance, and the limitations. *Accept:* the build passes, and the research page receives `best_model`.
+- [x] **2.2 Player dashboard (G1, E7).**
   - The profile returns `season_stats` (minutes, goals, assists and season value for each season), shown as a trajectory table.
   - The forecast shows confidence and evidence, and explains `insufficient_data`.
   - Destinations show their compatibility score.
   - Search ignores accents ("Kokcu" finds Kökçü).
   - *Accept:* route tests and a check on real data.
-- [ ] **2.3 Club dashboard (G2).**
+- [x] **2.3 Club dashboard (G2).**
   - Positions come from a dropdown filled by `/positions`.
   - Each recommendation includes `forecast_growth_pct` (predicted development) and its current market value.
   - *Accept:* a recruitment test and the UI build.
-- [ ] **2.4 Custom analysis UI (E2).** Position dropdown, optional previous value, the model used, forecast ranges, and destinations for windows 0–2. *Accept:* the build passes, and the custom endpoint works on real data.
+- [x] **2.4 Custom analysis UI (E2).** Position dropdown, optional previous value, the model used, forecast ranges, and destinations for windows 0–2. *Accept:* the build passes, and the custom endpoint works on real data.
 
 **Files:** `frontend/app/page.tsx`, `frontend/lib/api.ts`, `backend/routes/players.py`, `recruitment/recruitment_engine.py`.
 
@@ -108,3 +108,12 @@ The results are recorded below as each milestone completes.
 
   Each one returns forecasts and 174 destinations for windows 0, 1 and 2.
 - An unknown position returns 422. `/research/allowed` is registered once.
+
+**Milestone 2 (done).**
+- `pytest`: 219 passed. `next build` and `next lint` both clean.
+- Search for "kokcu" returns Orkun Kökçü and Ozan Kökcü.
+- Kökçü's profile has 7 seasons of `season_stats`; the latest is 2024/25: 3,643 minutes, 11 goals, 7 assists, €30m at season end.
+- **Also fixed: the shortlist had the same constant-value bug as E1.** `recruitment/valuation.py` now values candidates from their serving row.
+  - Arsenal FC, Central Midfield, budget €35m: 10 recommendations with 9 distinct predicted values, in 0.9 seconds. Each recommendation has its market value and one-season forecast growth (for example Kodai Sano +41.7%).
+- The research page now has an expandable `ResearchDetail` for each result, with the best model's breakdowns, feature importance and limitations.
+- The custom analysis page shows the model used, the forecast table and destinations for windows 0–2.

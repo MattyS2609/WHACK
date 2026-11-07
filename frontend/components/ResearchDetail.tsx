@@ -38,10 +38,13 @@ export type ResearchBestModel = {
   feature_importance: { feature: string; mae_increase_eur: number }[];
 };
 
+export type ErrorFinding = { dimension: string; group: string; kind: string; rows: number; value_eur: number; text: string };
+
 export type ResearchReport = {
   results: ResearchResult[];
   best_model: ResearchBestModel | null;
   limitations: string[];
+  error_findings?: ErrorFinding[];
 };
 
 export type ResearchDetailProps = {

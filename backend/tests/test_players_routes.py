@@ -65,3 +65,20 @@ def test_research_allowed_is_registered_once():
 
     assert len(paths) == 1
     assert "hyperparameters" in TestClient(app).get("/research/allowed").json()
+
+
+def test_profile_includes_season_by_season_trajectory(client):
+    body = client.get("/players/19").json()
+
+    assert body["season_stats"], "expected at least one season"
+    assert {"season", "minutes_played", "goals", "assists", "season_value"} <= set(body["season_stats"][0])
+
+
+def test_search_ignores_accents_and_case(client, monkeypatch):
+    sample = pd.read_csv(config.FIXTURE_CSV)
+    sample.loc[sample["player_id"] == 19, "name"] = "Orkun Kökçü"
+    monkeypatch.setattr(routes, "_players", lambda: sample)
+
+    names = [p["name"] for p in client.get("/players?search=kokcu").json()]
+
+    assert names == ["Orkun Kökçü"]
