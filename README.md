@@ -1,20 +1,29 @@
-# WHACK
+﻿# WHACK
 
-## Data pipeline
+Football scouting and recruitment intelligence platform.
 
-Developer 1's reproducible pipeline creates the shared player-season dataset.
+## Frontend
 
-    python3 -m pip install -r requirements.txt
-    python3 data_pipeline.py --download
+The Next.js demo lives in [`frontend/`](./frontend). It currently uses typed mock responses from [`frontend/lib/api.ts`](./frontend/lib/api.ts), so the end-to-end recruitment journey works before the FastAPI modules are connected.
 
-The command downloads all 12 upstream tables into data/raw/, writes filtered
-intermediate tables into data/processed/, and writes data/cleaned_players.csv.
-To use existing raw files, omit --download. The output schema and limitations
-are documented in data/SCHEMA.md.
+```bash
+cd frontend
+npm install
+npm run dev
+```
 
-The cleaned dataset includes only L1, ES1, GB1, FR1, NL1, PO1, CL, EL, USC,
-FIWC, and EURO. FIWC/EURO appearances are restricted to quarter-finals,
-semi-finals, and finals. Players must have at least 20 appearances across all
-included competitions. The dataset uses player_id as its identifier, keeps
-season history, exposes goals and assists per 90, and leaves unsupported
-advanced metrics null.
+Open `http://localhost:3000`.
+
+### Demo flow
+
+1. Pick a club from the workspace header.
+2. Open **Recruitment brief** and set a position, budget, age ceiling, and preferred attributes.
+3. Review ranked recommendations on **Overview**.
+4. Open a player for measured statistics, strengths, watch-outs, and a data-grounded scouting report.
+5. Add players to **Compare** for a side-by-side decision view.
+
+### Backend integration
+
+The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `PlayerStats`, `fetchRecommendations`, and `generateScoutingReport` in `frontend/lib/api.ts`. Replace the mock implementations with calls to the FastAPI backend while preserving these shapes.
+
+The report prompt must pass only backend-supplied player fields and should keep measured statistics separate from generated opinion. The current mock report follows the same constraint: it interpolates supplied statistics and labels conclusions as fit, strengths, weaknesses, value, and risk rather than inventing new metrics.
