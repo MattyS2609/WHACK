@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.main import app
+from backend.routes import assistant as assistant_routes
 from backend.routes import research as routes
 from research import config
 from research.run import run_research
@@ -63,6 +64,27 @@ def test_assistant_style_hypothesis_runs_and_joins_the_report(client):
     assert response.json()["verdict"] in {"real", "lucky", "inconclusive"}
     assert "assistant-1" in [r["id"] for r in client.get("/research/report").json()["results"]]
     assert "assistant-1" in [h["id"] for h in client.get("/research/hypotheses").json()]
+
+
+def test_assistant_hypothesis_does_not_return_an_identical_baseline(client, monkeypatch):
+    monkeypatch.setattr(
+        assistant_routes,
+        "_llm",
+        lambda data, label, **kwargs: '{"question":"Does this configuration improve MAE?","model":"previous_value","features":["previous_value"]}',
+    )
+
+    response = client.post("/assistant/hypotheses", json={
+        "data": {
+            "question": "Do the supplied features improve valuation?",
+            "model": "xgboost",
+            "features": ["previous_value", "age_at_season_start"],
+        }
+    })
+
+    assert response.status_code == 200
+    proposal = response.json()["hypotheses"][0]
+    assert proposal["challenger"]["model"] == "xgboost"
+    assert proposal["challenger"]["features"] == ["previous_value", "age_at_season_start"]
 
 
 @pytest.mark.parametrize("bad, phrase", [

@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-07T21:37:42+00:00",
+  "generated_at": "2026-11-07T22:27:55+00:00",
   "question": "How accurately can historical player performance and market-value trajectories predict current and future football player valuations?",
   "data": {
-    "source": "valuation_training_enriched.csv",
-    "sha256": "f28dfb580abb7ccb16a98b325b6d301740220d31fa7e465d31de2f7eb1cc70f0",
+    "source": "in-memory data",
+    "sha256": null,
     "rows": 10191,
     "players": 4515,
     "seasons_available": [
@@ -46,7 +46,7 @@
   "summary": {
     "real": 3,
     "lucky": 0,
-    "inconclusive": 2
+    "inconclusive": 3
   },
   "results": [
     {
@@ -149,10 +149,10 @@
         "improvement_eur": 6010044.092755082,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
-      "p_adjusted": 0.002498750624687656,
+      "p_adjusted": 0.0029985007496251873,
       "verdict": "real",
       "outcome": "challenger_better",
-      "explanation": "Real: the previous-valuation baseline beat XGBoost (4 features) by \u20ac5.55m per prediction on average (95% CI \u20ac5.26m to \u20ac5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.002 across 5 hypotheses)."
+      "explanation": "Real: the previous-valuation baseline beat XGBoost (4 features) by \u20ac5.55m per prediction on average (95% CI \u20ac5.26m to \u20ac5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.003 across 6 hypotheses)."
     },
     {
       "id": "H2",
@@ -393,10 +393,10 @@
         "improvement_eur": 40294.43826166494,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
-      "p_adjusted": 0.002498750624687656,
+      "p_adjusted": 0.0029985007496251873,
       "verdict": "real",
       "outcome": "challenger_better",
-      "explanation": "Real: XGBoost (13 features) beat Random Forest (13 features) by \u20ac60k per prediction on average (95% CI \u20ac43k to \u20ac77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.002 across 5 hypotheses)."
+      "explanation": "Real: XGBoost (13 features) beat Random Forest (13 features) by \u20ac60k per prediction on average (95% CI \u20ac43k to \u20ac77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.003 across 6 hypotheses)."
     },
     {
       "id": "H4",
@@ -654,10 +654,112 @@
         "improvement_eur": 100505.04846327193,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
-      "p_adjusted": 0.002498750624687656,
+      "p_adjusted": 0.0029985007496251873,
       "verdict": "real",
       "outcome": "challenger_better",
-      "explanation": "Real: XGBoost (13 features) beat XGBoost (12 features) by \u20ac97k per prediction on average (95% CI \u20ac79k to \u20ac116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.002 across 5 hypotheses)."
+      "explanation": "Real: XGBoost (13 features) beat XGBoost (12 features) by \u20ac97k per prediction on average (95% CI \u20ac79k to \u20ac116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.003 across 6 hypotheses)."
+    },
+    {
+      "id": "assistant-1",
+      "question": "Do the supplied features improve valuation?",
+      "submitted_by": "assistant",
+      "metric": "mae",
+      "baseline": {
+        "model": "previous_value",
+        "features": [
+          "previous_market_value_in_eur"
+        ],
+        "hyperparameters": {},
+        "position_specific": false,
+        "train_seasons": "all",
+        "test_seasons": [
+          "2020/21",
+          "2021/22",
+          "2022/23",
+          "2023/24"
+        ]
+      },
+      "challenger": {
+        "model": "xgboost",
+        "features": [
+          "age_at_season_start"
+        ],
+        "hyperparameters": {
+          "learning_rate": 0.05,
+          "log_target": false,
+          "max_depth": 4,
+          "n_estimators": 100
+        },
+        "position_specific": false,
+        "train_seasons": "all",
+        "test_seasons": [
+          "2020/21",
+          "2021/22",
+          "2022/23",
+          "2023/24"
+        ]
+      },
+      "baseline_label": "the previous-valuation baseline",
+      "challenger_label": "XGBoost (1 features)",
+      "baseline_experiment": "exp-a40e22ab5d",
+      "challenger_experiment": "exp-502d85fd72",
+      "baseline_mae": 1539321.9507408498,
+      "challenger_mae": 8751675.509505937,
+      "baseline_rmse": 3191682.13783924,
+      "challenger_rmse": 15779431.712066302,
+      "improvement_eur": -7212353.558765087,
+      "ci_95": [
+        -7634725.098781241,
+        -6820270.25607327
+      ],
+      "seasons_won": "0/4",
+      "seasons_won_count": 0,
+      "test_seasons_count": 4,
+      "per_season": [
+        {
+          "season": "2020/21",
+          "baseline_mae": 1296918.5236768802,
+          "challenger_mae": 7888290.928599408,
+          "challenger_won": false
+        },
+        {
+          "season": "2021/22",
+          "baseline_mae": 1502159.5703874184,
+          "challenger_mae": 8314281.511339663,
+          "challenger_won": false
+        },
+        {
+          "season": "2022/23",
+          "baseline_mae": 1681174.4560838034,
+          "challenger_mae": 9117117.134745166,
+          "challenger_won": false
+        },
+        {
+          "season": "2023/24",
+          "baseline_mae": 1737073.9910313901,
+          "challenger_mae": 9968222.843918161,
+          "challenger_won": false
+        }
+      ],
+      "p_value": 1.0,
+      "chance_baseline": {
+        "mean_eur": 3704279.598995615,
+        "p95_eur": 3822614.164792464,
+        "note": "Improvement seen when true values are shuffled within each season: what luck and prediction spread alone produce."
+      },
+      "rows": 10191,
+      "players": 4515,
+      "final_holdout": {
+        "season": "2024/25",
+        "baseline_mae": 1730744.1503644036,
+        "challenger_mae": 9658304.896144994,
+        "improvement_eur": -7927560.74578059,
+        "note": "Confirmation only; never used for the verdict or any model choice."
+      },
+      "p_adjusted": 1.0,
+      "verdict": "inconclusive",
+      "outcome": "baseline_better",
+      "explanation": "Not supported: the previous-valuation baseline was more accurate than XGBoost (1 features) by \u20ac7.21m per prediction (95% CI -\u20ac7.63m to -\u20ac6.82m); XGBoost (1 features) won 0/4 test seasons."
     }
   ],
   "experiments": [
@@ -1086,6 +1188,70 @@
         "players": 2607,
         "mae_eur": 1785965.3618982546,
         "rmse_eur": 3461355.786763564,
+        "note": "Reported for confirmation only; never used to choose models or verdicts."
+      }
+    },
+    {
+      "id": "exp-502d85fd72",
+      "label": "XGBoost (1 features)",
+      "config": {
+        "model": "xgboost",
+        "features": [
+          "age_at_season_start"
+        ],
+        "hyperparameters": {
+          "learning_rate": 0.05,
+          "log_target": false,
+          "max_depth": 4,
+          "n_estimators": 100
+        },
+        "position_specific": false,
+        "train_seasons": "all",
+        "test_seasons": [
+          "2020/21",
+          "2021/22",
+          "2022/23",
+          "2023/24"
+        ]
+      },
+      "walk_forward": {
+        "rows": 10191,
+        "players": 4515,
+        "mae_eur": 8751675.509505937,
+        "rmse_eur": 15779431.712066302,
+        "per_season": {
+          "2020/21": {
+            "rows": 2872,
+            "players": 2872,
+            "mae_eur": 7888290.928599408,
+            "rmse_eur": 13756922.058112355
+          },
+          "2021/22": {
+            "rows": 2607,
+            "players": 2607,
+            "mae_eur": 8314281.511339663,
+            "rmse_eur": 14516310.601226488
+          },
+          "2022/23": {
+            "rows": 2482,
+            "players": 2482,
+            "mae_eur": 9117117.134745166,
+            "rmse_eur": 16640526.04125463
+          },
+          "2023/24": {
+            "rows": 2230,
+            "players": 2230,
+            "mae_eur": 9968222.843918161,
+            "rmse_eur": 18428001.64233933
+          }
+        }
+      },
+      "final_holdout": {
+        "season": "2024/25",
+        "rows": 2607,
+        "players": 2607,
+        "mae_eur": 9658304.896144994,
+        "rmse_eur": 17862082.906926226,
         "note": "Reported for confirmation only; never used to choose models or verdicts."
       }
     }

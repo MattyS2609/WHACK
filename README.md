@@ -83,6 +83,7 @@ The backend uses these optional settings:
 ```env
 OLLAMA_API_URL=http://localhost:11434
 OLLAMA_MODEL=llama3.2:3b
+OLLAMA_TIMEOUT_SECONDS=120
 ```
 
 The status badge shows live data only when Ollama is running and that model is installed. Otherwise it shows demo data and assistant requests return an explicit service-unavailable error; no paid API key is required.
