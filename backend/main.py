@@ -24,6 +24,14 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.get("/status")
+def status() -> dict[str, bool | str]:
+    """Report whether live LLM-backed mode is configured without exposing credentials."""
+    live = bool(os.environ.get("OPENAI_API_KEY", "").strip())
+    return {"mode": "live" if live else "demo", "llm_configured": live}
+
+
 app.include_router(recruitment.router)  # Developer 3: /positions, /clubs, /clubs/{club}/needs, /recommendations
 app.include_router(players.router)
 app.include_router(assistant.router)

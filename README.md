@@ -4,7 +4,7 @@ Football scouting and recruitment intelligence platform.
 
 ## Frontend
 
-The Next.js demo lives in [`frontend/`](./frontend). It uses the typed adapter in [`frontend/lib/api.ts`](./frontend/lib/api.ts), with mock responses enabled by default so the four dashboard views work offline.
+The Next.js frontend lives in [`frontend/`](./frontend) and uses the typed adapter in [`frontend/lib/api.ts`](./frontend/lib/api.ts) to call the FastAPI backend.
 
 ```bash
 cd frontend
@@ -14,10 +14,9 @@ npm run dev
 
 Open `http://localhost:3000`.
 
-To use the FastAPI routes instead of mocks, create `frontend/.env.local`:
+Configure `frontend/.env.local`:
 
 ```env
-NEXT_PUBLIC_MOCK_MODE=false
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
@@ -30,7 +29,16 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 ### Backend integration
 
-The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `fetchRecommendations`, `getPlayer`, `analyseCustomPlayer`, and `fetchResearch` in `frontend/lib/api.ts`. Set `NEXT_PUBLIC_MOCK_MODE=false` to call the FastAPI backend.
+The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `fetchRecommendations`, `getPlayer`, `analyseCustomPlayer`, and `fetchResearch` in `frontend/lib/api.ts`. These functions always call the FastAPI backend.
+
+Assistant reports require a provider key in the backend environment:
+
+```env
+OPENAI_API_KEY=your-key-here
+OPENAI_MODEL=gpt-4o-mini
+```
+
+The backend returns an explicit error if the key is not configured; it does not generate mock assistant text.
 
 The report prompt must pass only backend-supplied player fields and should keep measured statistics separate from generated opinion. The current mock report follows the same constraint: it interpolates supplied statistics and labels conclusions as fit, strengths, weaknesses, value, and risk rather than inventing new metrics.
 

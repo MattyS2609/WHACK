@@ -22,17 +22,11 @@ Read [app/page.tsx](./app/page.tsx), [lib/api.ts](./lib/api.ts), and [README.md]
 - Preserve the Scoutly visual language: paper background, forest green primary color, lime accent, rounded cards, and compact data-dense layouts.
 - Keep controls keyboard accessible with semantic labels, visible focus states, and clear modal close actions.
 - Include loading, empty, and error states when adding asynchronous behavior.
-- Keep mock mode explicit in the UI. Do not label local fixtures as live backend data.
+- The frontend uses live backend data; surface backend errors rather than falling back to local fixtures.
 
 ## API integration
 
-Current functions in `lib/api.ts` are deterministic mock implementations:
-
-- `fetchRecommendations(request)` filters the local player fixtures.
-- `generateScoutingReport(player, request)` creates a data-grounded mock report.
-- `formatMoney(value)` formats estimated values for display.
-
-When connecting FastAPI, preserve the typed function boundary and replace the implementation rather than spreading `fetch()` calls through components. Use `NEXT_PUBLIC_API_URL` for the backend base URL and keep secrets server-side.
+The functions in `lib/api.ts` call the FastAPI backend through a shared request helper. Preserve this typed function boundary rather than spreading `fetch()` calls through components. Use `NEXT_PUBLIC_API_URL` for the backend base URL and keep secrets server-side.
 
 Expected future endpoints:
 
