@@ -1,4 +1,4 @@
-"""Recruitment endpoints (Developer 3): clubs, club needs, positions and recommendations.
+"""Recruitment endpoints (Developer 3): clubs, needs, recommendations, forecasts and destinations.
 
 Thin HTTP layer over the recruitment package; all logic lives in recruitment/.
 See recruitment/INTEGRATION.md for response shapes.
@@ -69,16 +69,18 @@ def recommendations(request: RecommendationRequest, players: pd.DataFrame = Depe
 
 
 @router.get("/players/{player_id}/forecast")
-def player_forecast(player_id: int) -> dict:
+def player_forecast(player_id: int, players: pd.DataFrame = Depends(get_players)) -> dict:
+    """Median, low and high value 1-3 seasons ahead; `status` is "insufficient_data" without a recent season."""
     try:
-        return forecast_player_value(player_id)
+        return forecast_player_value(player_id, players=players)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
 
 @router.get("/players/{player_id}/destinations")
-def player_destinations(player_id: int, window: int = 0) -> dict:
+def player_destinations(player_id: int, window: int = 0, players: pd.DataFrame = Depends(get_players)) -> dict:
+    """Clubs ranked by compatibility now (window=0) or at the next one or two windows."""
     try:
-        return recommend_destinations(player_id, window)
+        return recommend_destinations(player_id, window, players=players)
     except ValueError as error:
         raise HTTPException(status_code=422 if "window" in str(error) else 404, detail=str(error)) from error
