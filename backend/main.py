@@ -8,6 +8,7 @@ in backend/routes/ and includes them below with one line.
 
 import os
 
+import httpx
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -27,9 +28,17 @@ app.add_middleware(
 
 @app.get("/status")
 def status() -> dict[str, bool | str]:
-    """Report whether live LLM-backed mode is configured without exposing credentials."""
-    live = bool(os.environ.get("OPENAI_API_KEY", "").strip())
-    return {"mode": "live" if live else "demo", "llm_configured": live}
+    """Report whether the configured local Ollama model is reachable."""
+    base_url = os.environ.get("OLLAMA_API_URL", "http://localhost:11434").rstrip("/")
+    model = os.environ.get("OLLAMA_MODEL", "llama3.2:3b")
+    try:
+        response = httpx.get(f"{base_url}/api/tags", timeout=2)
+        response.raise_for_status()
+        models = response.json().get("models", [])
+        live = any(item.get("name") == model for item in models)
+    except (httpx.HTTPError, TypeError, ValueError):
+        live = False
+    return {"mode": "live" if live else "demo", "llm_configured": live, "provider": "ollama", "model": model}
 
 
 app.include_router(recruitment.router)  # Developer 3: /positions, /clubs, /clubs/{club}/needs, /recommendations
