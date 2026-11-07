@@ -13,7 +13,7 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | Piece | Status |
 | --- | --- |
 | `recommend_players()`: filtering, scoring, ranking | Built and tested |
-| `strengths` / `weaknesses` in each recommendation | Empty lists until step 4 |
+| `strengths` / `weaknesses` and raw `stats` in each recommendation | Built and tested |
 | `analyse_club()`, `list_clubs()` | Not built yet (step 5); calling them raises `NotImplementedError` |
 | Real data and real valuation model | Not connected; falls back to sample data and market value (see below) |
 
@@ -57,7 +57,11 @@ Output (all values are plain JSON-safe types):
       "predicted_value": 5000000,
       "suitability_score": 69,
       "score_breakdown": {"performance": 50, "tactical_fit": 90, "value_for_money": 60, "age_potential": 83},
-      "strengths": [],
+      "stats": {"league": "Championship", "minutes_played": 2900, "goals": 3, "assists": 2},
+      "strengths": [
+        "Regular starter: 2,900 minutes played, more than 90% of players at Defensive Midfield",
+        "Young with room to develop: age 23"
+      ],
       "weaknesses": []
     }
   ]
@@ -66,6 +70,8 @@ Output (all values are plain JSON-safe types):
 
 - `recommendations` is sorted by `suitability_score` (int, 0–100) descending; ties go to the cheaper player. It may be empty.
 - `score_breakdown` values are ints 0–100: percentiles against every player in that position, except `age_potential` (100 at age ≤21, falling to 0 at 33).
+- `strengths` / `weaknesses` are plain-English lines, strongest first. A part scoring ≥70 is a strength, ≤30 a weakness, each stating the real figure behind it. Players under 900 minutes also get a "Small sample" weakness. Either list may be empty.
+- `stats` holds the raw season figures behind the scores.
 - Raises `ValueError` with a readable message for a missing required field, unknown position, or invalid weights. Map it to HTTP 422.
 
 ### `analyse_club(club)` and `list_clubs()` (planned, step 5)
@@ -134,12 +140,13 @@ Frontend notes:
 - Money is EUR everywhere. Format for display only; send raw numbers.
 - `score_breakdown` suits a four-bar chart; `weights` could drive sliders sent back as `weights`.
 - Show `ignored_attributes` (e.g. "Interceptions aren't available in this dataset").
-- `strengths`/`weaknesses` are empty until step 4; handle empty lists.
-- Recommendations don't yet include raw stats (minutes, goals, assists, league). If the shortlist, profile or LLM scouting report needs them, ask Developer 3 to add them, or fetch them via `GET /players/{id}`.
-- For LLM scouting reports, use only fields from this response or the player record. `tactical_fit` is measured from minutes played, not tactics; prompts should not describe it as tactical analysis.
+- `strengths`/`weaknesses` can be empty (an average player has neither); handle empty lists.
+- Each recommendation includes raw `stats` (league, minutes, goals, assists) for the shortlist and scouting reports. Anything else (e.g. date of birth, nationality) comes from `GET /players/{id}`.
+- For LLM scouting reports, use only fields from this response or the player record; `strengths`, `weaknesses` and `stats` are measured facts, so keep the LLM's opinions visibly separate. `tactical_fit` is measured from minutes played, not tactics; prompts should not describe it as tactical analysis.
 
 ## Known limitations
 
 - Transfermarkt has no passing, defensive or tactical stats. "Tactical fit" = minutes played; "performance" = goals + assists per 90 (players under 900 minutes are treated as 900).
 - Performance favours attacking output, so it says little about goalkeepers and centre-backs.
+- League strength isn't accounted for: 0.5 per 90 in the Championship counts the same as in the Premier League.
 - Until real data and a trained model exist, results come from 24 made-up players and current market values.

@@ -48,6 +48,7 @@ def score_candidates(
     age_potential = _age_score(candidates[COL["age"]])
 
     scored = candidates.assign(
+        output_per_90=_per_90(candidates, stats, floor=0),  # true rate, for explanations
         performance=performance,
         tactical_fit=tactical_fit,
         value_for_money=value_for_money,
@@ -78,17 +79,60 @@ def supported_attributes(preferred: list[str] | None) -> list[str]:
     return [a for a in (preferred or []) if a in config.PERFORMANCE_STATS]
 
 
-def explain(scored_player: pd.Series) -> tuple[list[str], list[str]]:
-    """Return (strengths, weaknesses) for one scored player, built from real numbers only."""
-    # TODO step 4: derive from component scores and the player's actual stats.
-    raise NotImplementedError
+def explain(player: dict, requirements: dict) -> tuple[list[str], list[str]]:
+    """Return (strengths, weaknesses) for one row of score_candidates() output.
+
+    A part scoring >= config.STRENGTH_AT is a strength, <= config.WEAKNESS_AT a weakness,
+    each stated with the real figure behind it. Strongest/weakest first.
+    """
+    stats = supported_attributes(requirements.get("preferred_attributes")) or config.PERFORMANCE_STATS
+    where = f"players at {player.get(COL['position'], 'this position')}"
+    minutes = int(player[COL["minutes_played"]])
+    rate = f"{player['output_per_90']:.2f} {' + '.join(stats)} per 90"
+    price = _money(player["predicted_value"])
+    quality = round((player["performance"] + player["tactical_fit"]) / 2)
+    age = int(player[COL["age"]])
+
+    perf, mins = round(player["performance"]), round(player["tactical_fit"])
+    lines = {
+        "performance": (
+            f"Strong output: {rate}, better than {perf}% of {where}",
+            f"Low output: {rate}, better than only {perf}% of {where}",
+        ),
+        "tactical_fit": (
+            f"Regular starter: {minutes:,} minutes played, more than {mins}% of {where}",
+            f"Limited minutes: {minutes:,} played, fewer than {100 - mins}% of {where}",
+        ),
+        "value_for_money": (
+            f"Good value: {price} predicted value for a quality rating of {quality}/100",
+            f"Expensive for output: {price} predicted value for a quality rating of {quality}/100",
+        ),
+        "age_potential": (
+            f"Young with room to develop: age {age}",
+            f"Older player: age {age}, so less long-term and resale value",
+        ),
+    }
+
+    strengths = [(player[k], good) for k, (good, _) in lines.items() if player[k] >= config.STRENGTH_AT]
+    weaknesses = [(player[k], bad) for k, (_, bad) in lines.items() if player[k] <= config.WEAKNESS_AT]
+    if minutes < config.MIN_MINUTES_FOR_RATE:
+        weaknesses.append((-1, f"Small sample: only {minutes:,} minutes, so per-90 stats are less reliable"))
+
+    return (
+        [text for _, text in sorted(strengths, key=lambda x: -x[0])],
+        [text for _, text in sorted(weaknesses, key=lambda x: x[0])],
+    )
 
 
-def _per_90(players: pd.DataFrame, stats: list[str]) -> pd.Series:
-    """Chosen stats per 90 minutes, treating low-minute players as having MIN_MINUTES_FOR_RATE."""
+def _per_90(players: pd.DataFrame, stats: list[str], floor: int = config.MIN_MINUTES_FOR_RATE) -> pd.Series:
+    """Chosen stats per 90 minutes. Players below `floor` minutes are treated as having `floor`."""
     output = players[[COL[s] for s in stats]].sum(axis=1)
-    minutes = players[COL["minutes_played"]].clip(lower=config.MIN_MINUTES_FOR_RATE)
-    return output / minutes * 90
+    minutes = players[COL["minutes_played"]].clip(lower=max(floor, 1))
+    return (output / minutes * 90).where(players[COL["minutes_played"]] > 0, 0.0)
+
+
+def _money(eur: float) -> str:
+    return f"€{eur / 1e6:.1f}m" if eur >= 1e6 else f"€{eur / 1e3:.0f}k"
 
 
 def _percentile(values: pd.Series, reference: pd.Series) -> pd.Series:

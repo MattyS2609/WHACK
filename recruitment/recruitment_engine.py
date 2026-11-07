@@ -30,8 +30,9 @@ returns
                 "suitability_score": 92,
                 "score_breakdown": {"performance": 88, "tactical_fit": 95,
                                     "value_for_money": 70, "age_potential": 83},
-                "strengths": ["..."],
-                "weaknesses": ["..."],
+                "stats": {"league": "...", "minutes_played": 2100, "goals": 1, "assists": 4},
+                "strengths": ["Strong output: 0.24 goals + assists per 90, better than 90% of players at ..."],
+                "weaknesses": ["Limited minutes: 1,200 played, fewer than 70% of players at ..."],
             },
         ],
     }
@@ -41,7 +42,7 @@ import pandas as pd
 
 from recruitment import config
 from recruitment.data import load_players
-from recruitment.scoring import resolve_weights, score_candidates, supported_attributes
+from recruitment.scoring import explain, resolve_weights, score_candidates, supported_attributes
 from recruitment.valuation import predicted_value
 
 COL = config.COLUMNS
@@ -84,7 +85,7 @@ def recommend_players(
         "currency": config.CURRENCY,
         "weights": weights,
         "ignored_attributes": [a for a in preferred if a not in supported_attributes(preferred)],
-        "recommendations": [_to_recommendation(p) for p in ranked.to_dict("records")],
+        "recommendations": [_to_recommendation(p, requirements) for p in ranked.to_dict("records")],
     }
 
 
@@ -118,8 +119,9 @@ def _latest_season(players: pd.DataFrame) -> pd.DataFrame:
     return players.sort_values(COL["season"]).drop_duplicates(COL["player_id"], keep="last")
 
 
-def _to_recommendation(player: dict) -> dict:
+def _to_recommendation(player: dict, requirements: dict) -> dict:
     """Shape one candidate row into the agreed output format, using plain JSON-safe types."""
+    strengths, weaknesses = explain(player, requirements)
     return {
         "player_id": int(player[COL["player_id"]]),
         "player_name": str(player[COL["name"]]),
@@ -129,6 +131,12 @@ def _to_recommendation(player: dict) -> dict:
         "predicted_value": int(player["predicted_value"]),
         "suitability_score": int(player["suitability_score"]),
         "score_breakdown": {name: round(player[name]) for name in config.WEIGHTS},
-        "strengths": [],            # step 4
-        "weaknesses": [],           # step 4
+        "stats": {
+            "league": str(player[COL["league"]]),
+            "minutes_played": int(player[COL["minutes_played"]]),
+            "goals": int(player[COL["goals"]]),
+            "assists": int(player[COL["assists"]]),
+        },
+        "strengths": strengths,
+        "weaknesses": weaknesses,
     }

@@ -126,6 +126,19 @@ def test_unknown_weight_is_rejected(players):
         recommend_players({**DM_REQUEST, "weights": {"pace": 1}}, players=players)
 
 
+def test_recommendations_include_explanations_and_real_stats(players):
+    recs = recommend_players(DM_REQUEST, players=players)["recommendations"]
+    sam = next(rec for rec in recs if rec["player_id"] == 19)  # Sam Template
+
+    assert sam["stats"] == {
+        "league": "Championship", "minutes_played": 2900, "goals": 3, "assists": 2,
+    }
+    for rec in recs:
+        assert isinstance(rec["strengths"], list) and isinstance(rec["weaknesses"], list)
+        assert all(isinstance(line, str) for line in rec["strengths"] + rec["weaknesses"])
+    assert any(rec["strengths"] or rec["weaknesses"] for rec in recs)
+
+
 def test_unsupported_preferred_attributes_are_reported_not_invented(players):
     request = {**DM_REQUEST, "preferred_attributes": ["goals", "interceptions"]}
     result = recommend_players(request, players=players)

@@ -65,3 +65,7 @@ MIN_MINUTES_FOR_RATE = 900
 # Age/potential score: 100 at or below the first age, falling linearly to 0 at the second.
 AGE_FULL_SCORE = 21
 AGE_ZERO_SCORE = 33
+
+# Explanations: a part scoring at or above STRENGTH_AT is a strength, at or below WEAKNESS_AT a weakness.
+STRENGTH_AT = 70
+WEAKNESS_AT = 30
