@@ -24,7 +24,7 @@ config.OUTPUT_NOT_JUDGED). No players, or two or more problems, is a high need; 
 import pandas as pd
 
 from recruitment import config
-from recruitment.data import latest_season, load_players
+from recruitment.data import current_players, load_players
 from recruitment.scoring import per_90, percentile
 
 COL = config.COLUMNS
@@ -35,7 +35,7 @@ def analyse_club(club: str, players: pd.DataFrame | None = None) -> dict:
 
     Raises ValueError if the club has no players in the dataset.
     """
-    current = latest_season(load_players() if players is None else players)
+    current = current_players(load_players() if players is None else players)
     squad = current[current[COL["club"]] == club]
     if squad.empty:
         raise ValueError(f"Unknown club {club!r}: no players found for it")
@@ -58,7 +58,7 @@ def analyse_club(club: str, players: pd.DataFrame | None = None) -> dict:
 
 def list_clubs(players: pd.DataFrame | None = None) -> list[str]:
     """Return the clubs available to select (for GET /clubs), sorted by name."""
-    current = latest_season(load_players() if players is None else players)
+    current = current_players(load_players() if players is None else players)
     return sorted(str(club) for club in current[COL["club"]].dropna().unique())
 
 

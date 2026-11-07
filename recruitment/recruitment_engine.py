@@ -30,7 +30,7 @@ returns
                 "suitability_score": 92,
                 "score_breakdown": {"performance": 88, "tactical_fit": 95,
                                     "value_for_money": 70, "age_potential": 83},
-                "stats": {"league": "...", "minutes_played": 2100, "goals": 1, "assists": 4},
+                "stats": {"minutes_played": 2100, "goals": 1, "assists": 4},  # + "league" once available
                 "strengths": ["Strong output: 0.24 goals + assists per 90, better than 90% of players at ..."],
                 "weaknesses": ["Limited minutes: 1,200 played, fewer than 70% of players at ..."],
             },
@@ -41,7 +41,7 @@ returns
 import pandas as pd
 
 from recruitment import config
-from recruitment.data import latest_season, load_players
+from recruitment.data import current_players, load_players
 from recruitment.scoring import explain, resolve_weights, score_candidates, supported_attributes
 from recruitment.valuation import predicted_value
 
@@ -63,7 +63,7 @@ def recommend_players(
     if players is None:
         players = load_players()
 
-    current = latest_season(players)
+    current = current_players(players)
     position_pool = current[current[COL["position"]] == requirements["position"]]
     candidates = filter_candidates(current, requirements)
     candidates = candidates.assign(
@@ -126,12 +126,15 @@ def _to_recommendation(player: dict, requirements: dict) -> dict:
         "predicted_value": int(player["predicted_value"]),
         "suitability_score": int(player["suitability_score"]),
         "score_breakdown": {name: round(player[name]) for name in config.WEIGHTS},
-        "stats": {
-            "league": str(player[COL["league"]]),
-            "minutes_played": int(player[COL["minutes_played"]]),
-            "goals": int(player[COL["goals"]]),
-            "assists": int(player[COL["assists"]]),
-        },
+        "stats": _stats(player),
         "strengths": strengths,
         "weaknesses": weaknesses,
     }
+
+
+def _stats(player: dict) -> dict:
+    """Raw season figures behind the scores. League is included only when the dataset has it."""
+    stats = {name: int(player[COL[name]]) for name in ("minutes_played", "goals", "assists")}
+    if COL["league"] and pd.notna(player.get(COL["league"])):
+        stats = {"league": str(player[COL["league"]]), **stats}
+    return stats

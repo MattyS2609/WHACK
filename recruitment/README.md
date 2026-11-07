@@ -56,7 +56,7 @@ includes the weights used and any `preferred_attributes` the data can't measure 
 
 ## Open questions for the team
 
-- **Schema:** column names in `config.py` are provisional until Developer 1 publishes theirs.
+- **Schema:** `config.py` follows Developer 1's `data/SCHEMA.md`. Still missing: a league column.
 - **Positions:** using Transfermarkt sub-positions (e.g. "Defensive Midfield"). Developer 4's form must use the same list.
 - **Currency:** all values in EUR.
 - **Budget:** compared against the *predicted* value, not the current Transfermarkt value.

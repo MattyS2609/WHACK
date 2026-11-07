@@ -27,7 +27,18 @@ def load_players(path: Path | str | None = None) -> pd.DataFrame:
     return pd.read_csv(path)
 
 
-def latest_season(players: pd.DataFrame) -> pd.DataFrame:
-    """Keep only each player's most recent season, so nobody is counted twice."""
+def current_players(players: pd.DataFrame) -> pd.DataFrame:
+    """Return one row per active player: their latest season, skipping unusable rows.
+
+    Drops rows missing any config.REQUIRED_COLUMNS, keeps each player's most recent
+    season, then keeps only players active within config.RECENT_SEASONS of the newest
+    season in the data (so retired players don't appear under their old clubs).
+    """
     col = config.COLUMNS
-    return players.sort_values(col["season"]).drop_duplicates(col["player_id"], keep="last")
+    season = col["season"]
+    usable = players.dropna(subset=[col[name] for name in config.REQUIRED_COLUMNS])
+    latest = usable.sort_values(season).drop_duplicates(col["player_id"], keep="last")
+    if latest.empty:
+        return latest
+    newest = latest[season].max()
+    return latest[latest[season] > newest - config.RECENT_SEASONS]

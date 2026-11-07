@@ -15,7 +15,7 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | `recommend_players()`: filtering, scoring, ranking | Built and tested |
 | `strengths` / `weaknesses` and raw `stats` in each recommendation | Built and tested |
 | `analyse_club()`, `list_clubs()` | Built and tested |
-| Real data and real valuation model | Not connected; falls back to sample data and market value (see below) |
+| Real data and real valuation model | Mapped to Developer 1's schema; not yet run on real data (no rows yet). Falls back to sample data and market value until both exist |
 
 ## Public interface
 
@@ -102,35 +102,39 @@ Sorted club names from each player's latest season, for the club selector.
 
 ## Developer 1: data
 
-`recruitment/` reads `data/cleaned_players.csv`. While that file is missing or empty it uses `recruitment/tests/fixtures/sample_players.csv` and prints a warning.
+`recruitment/` reads `data/cleaned_players.csv`. While that file is missing or empty it uses `recruitment/tests/fixtures/sample_players.csv` (same columns as yours) and prints a warning.
 
-Columns it needs (current assumed names; Developer 3 changes only `recruitment/config.py` `COLUMNS` to match yours):
+Recruitment is built against your `data/SCHEMA.md` (data-pipeline branch). Columns it uses:
 
-| Assumed name | Meaning |
+| Your column | Used for |
 | --- | --- |
-| `player_id` | Stable integer ID, unique per player |
-| `name` | Display name |
-| `age` | Age at that row's date |
-| `position` | **Specific** position, Transfermarkt `sub_position` (e.g. `Defensive Midfield`, `Centre-Back`) |
-| `club` | Club name, consistent spelling across rows |
-| `league` | League name |
-| `season` | Time key used to pick each player's latest row (a season or a date both work) |
-| `minutes_played`, `goals`, `assists` | Numeric totals for that row |
-| `market_value` | Transfermarkt valuation in EUR (not a transfer fee) |
+| `player_id`, `name` | Identity and display |
+| `sub_position` | Position matching; labels must match `config.POSITIONS` (e.g. `Defensive Midfield`) |
+| `position` | Broad position, passed to Developer 2's model |
+| `current_club_name` | Club; also excludes a club's own players from its shortlist |
+| `age_at_season_start` | Age filter and age score |
+| `season_start_year` | Picks each player's latest season and which players are active |
+| `minutes_played`, `goals`, `assists` | Scoring and stats |
+| `market_value_in_eur` | Price until Developer 2's model is trained; price reference for value for money |
 
-Needs from you:
-- **Both position columns.** Recruitment needs the specific `sub_position`; Developer 2's model example uses the broad position (`Midfielder`). Please provide both, and confirm the exact labels so `config.POSITIONS` and Developer 4's form match.
-- **Your final column names and time column** (Developer 2 assumes `valuation_date`).
-- Multiple rows per player are fine; recruitment uses the latest one.
+Behaviour:
+- Rows missing `player_id`, `name`, `age_at_season_start`, `sub_position`, `current_club_name`, `season_start_year` or `minutes_played` are skipped.
+- Only each player's latest season is used, and only players whose latest season is within the 2 most recent seasons in the file (`config.RECENT_SEASONS`), so retired players listed under old clubs are left out.
+- If you rename a column, tell Developer 3; only `recruitment/config.py` `COLUMNS` needs changing.
+
+Requests:
+- **A league column** (e.g. from the clubs/competitions tables). Recruitment shows it when present (set `COLUMNS["league"]`), and Developer 2's model expects `league`.
+- **`--download` currently fails:** `DATA_BASE_URL` returns HTTP 401 Unauthorized (checked with Python and curl).
 
 ## Developer 2: valuation
 
-Recruitment calls `valuation.prediction.predict_player_value(player)` once per candidate, after filtering by position, age and club, passing the **whole CSV row** as a dict. It reads only `result["predicted_value"]`.
+Recruitment calls `valuation.prediction.predict_player_value(inputs)` once per candidate, after filtering by position, age and club. It reads only `result["predicted_value"]`.
 
-- Required keys your model uses (`age`, `minutes_played`, `goals`, `assists`, `position`, `league`, `club`) are present in each row under the same names.
-- If the function raises `FileNotFoundError` (no trained model), recruitment falls back to `market_value` with a warning. Any other exception is passed on.
-- Please keep the function name and the `predicted_value` return key stable.
-- **Position mismatch:** rows carry the specific position in `position`. If your model is trained on the broad position, agree a column name with Developer 1 (e.g. keep `position` broad and add `sub_position`), and tell Developer 3.
+- `inputs` is built by `recruitment/valuation.py` `model_input()` to match your README exactly, translating Developer 1's columns:
+  `{"age": age_at_season_start, "minutes_played", "goals", "assists", "position": broad position, "league": None (until Developer 1 adds it), "club": current_club_name}`. Values are plain Python; missing values are `None`.
+- If the function raises `FileNotFoundError` (no trained model), recruitment falls back to `market_value_in_eur` with a warning. Any other exception is passed on.
+- Please keep the function name, input keys and the `predicted_value` return key stable.
+- Your training contract (`market_value`, `valuation_date`, `feature_cutoff_date`, `currency`, `age`, `club`, `league`) doesn't match Developer 1's columns yet; that's between you and Developer 1, but tell Developer 3 if your input keys change.
 - Performance: with real data a request may value hundreds of candidates one at a time. If that's slow, a batch function (DataFrame in, values out) would help.
 
 ## Developer 4 and backend: API and frontend

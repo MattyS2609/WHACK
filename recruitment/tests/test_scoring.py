@@ -3,14 +3,11 @@
 import pandas as pd
 import pytest
 
+from recruitment.tests.helpers import make_players
 from recruitment.scoring import score_candidates
 
 
-def make_candidates(*rows):
-    """Build candidates from (player_id, age, minutes, goals, assists, predicted_value) tuples."""
-    columns = ["player_id", "age", "minutes_played", "goals", "assists", "predicted_value"]
-    df = pd.DataFrame(rows, columns=columns)
-    return df.assign(market_value=df["predicted_value"])
+make_candidates = make_players
 
 
 def scores_by_id(scored, column):

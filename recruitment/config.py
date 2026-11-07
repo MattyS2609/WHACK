@@ -1,8 +1,7 @@
 """Settings for the recruitment engine, kept in one place so they are easy to tune.
 
-Column names and position labels are PROVISIONAL until Developer 1 publishes
-the schema for data/cleaned_players.csv. When it lands, update COLUMNS and
-POSITIONS here rather than editing column names throughout the code.
+COLUMNS follows Developer 1's schema (data/SCHEMA.md on the data-pipeline branch).
+If their columns change, update COLUMNS here rather than editing names throughout the code.
 """
 
 from pathlib import Path
@@ -13,20 +12,28 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PLAYERS_CSV = REPO_ROOT / "data" / "cleaned_players.csv"
 FIXTURE_CSV = Path(__file__).resolve().parent / "tests" / "fixtures" / "sample_players.csv"
 
-# Logical name -> column name in the CSV. Change the right-hand side to match Developer 1's schema.
+# Logical name -> column name in Developer 1's CSV. None = column not available.
 COLUMNS = {
     "player_id": "player_id",
     "name": "name",
-    "age": "age",
-    "position": "position",          # Transfermarkt sub_position, e.g. "Defensive Midfield"
-    "club": "club",
-    "league": "league",
-    "season": "season",
+    "age": "age_at_season_start",
+    "position": "sub_position",           # specific, e.g. "Defensive Midfield"; used for matching
+    "broad_position": "position",         # e.g. "Midfield"; passed to Developer 2's model
+    "club": "current_club_name",
+    "league": None,                       # not in Developer 1's dataset yet
+    "season": "season_start_year",        # numeric, used to pick each player's latest season
     "minutes_played": "minutes_played",
     "goals": "goals",
     "assists": "assists",
-    "market_value": "market_value",  # EUR, Transfermarkt valuation (not a transfer fee)
+    "market_value": "market_value_in_eur",  # current Transfermarkt valuation (not a transfer fee)
 }
+
+# Rows missing any of these are skipped, since filtering and scoring can't use them.
+REQUIRED_COLUMNS = ["player_id", "name", "age", "position", "club", "season", "minutes_played"]
+
+# Only players with a season in the most recent RECENT_SEASONS seasons count as active.
+# Excludes retired players, whom Transfermarkt still lists under their last club.
+RECENT_SEASONS = 2
 
 CURRENCY = "EUR"
 

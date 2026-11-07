@@ -1,7 +1,9 @@
 """Behaviour tests for analyse_club() and list_clubs()."""
 
+import pandas as pd
 import pytest
 
+from recruitment import config
 from recruitment.club_analysis import analyse_club, list_clubs
 
 
@@ -55,8 +57,6 @@ def test_needs_list_high_before_medium(players):
 
 
 def test_every_configured_position_is_reported(players):
-    from recruitment import config
-
     result = analyse_club("Eastgate Athletic", players=players)
 
     assert [p["position"] for p in result["positions"]] == config.POSITIONS
@@ -70,3 +70,13 @@ def test_unknown_club_is_rejected(players):
 
 def test_list_clubs_returns_each_club_once_sorted(players):
     assert list_clubs(players=players) == ["Eastgate Athletic", "Northbridge FC", "Southport United"]
+
+
+def test_retired_players_are_not_counted_in_the_club_list(players):
+    col = config.COLUMNS
+    retired = players[players[col["player_id"]] == 12].assign(
+        **{col["player_id"]: 99, col["season"]: 2018, col["club"]: "Defunct Rovers"}
+    )
+    data = pd.concat([players, retired], ignore_index=True)
+
+    assert "Defunct Rovers" not in list_clubs(players=data)

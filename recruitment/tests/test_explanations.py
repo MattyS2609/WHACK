@@ -1,15 +1,11 @@
 """Behaviour tests for explain(): strengths and weaknesses built from real numbers."""
 
-import pandas as pd
 
+from recruitment.tests.helpers import make_players
 from recruitment.scoring import explain, score_candidates
 
 
-def make_pool(*rows):
-    """Build players from (player_id, age, minutes, goals, assists, predicted_value) tuples."""
-    columns = ["player_id", "age", "minutes_played", "goals", "assists", "predicted_value"]
-    df = pd.DataFrame(rows, columns=columns)
-    return df.assign(market_value=df["predicted_value"], position="Defensive Midfield")
+make_pool = make_players
 
 
 POOL = make_pool(

@@ -73,7 +73,10 @@ def test_response_echoes_request_and_currency(players):
 
 
 def test_player_with_several_seasons_appears_once_using_latest_season(players):
-    older = players[players["player_id"] == 12].assign(season=2023, age=20, market_value=9_000_000)
+    col = config.COLUMNS
+    older = players[players["player_id"] == 12].assign(
+        **{col["season"]: 2023, col["age"]: 20, col["market_value"]: 9_000_000}
+    )
     with_history = pd.concat([players, older], ignore_index=True)
 
     recs = recommend_players(DM_REQUEST, players=with_history)["recommendations"]
@@ -130,9 +133,7 @@ def test_recommendations_include_explanations_and_real_stats(players):
     recs = recommend_players(DM_REQUEST, players=players)["recommendations"]
     sam = next(rec for rec in recs if rec["player_id"] == 19)  # Sam Template
 
-    assert sam["stats"] == {
-        "league": "Championship", "minutes_played": 2900, "goals": 3, "assists": 2,
-    }
+    assert sam["stats"] == {"minutes_played": 2900, "goals": 3, "assists": 2}  # no league column yet
     for rec in recs:
         assert isinstance(rec["strengths"], list) and isinstance(rec["weaknesses"], list)
         assert all(isinstance(line, str) for line in rec["strengths"] + rec["weaknesses"])
@@ -144,3 +145,53 @@ def test_unsupported_preferred_attributes_are_reported_not_invented(players):
     result = recommend_players(request, players=players)
 
     assert result["ignored_attributes"] == ["interceptions"]
+
+
+def with_extra_rows(players, *rows):
+    """Append rows given as {logical name: value} dicts, using the dataset's column names."""
+    col = config.COLUMNS
+    extra = pd.DataFrame([{col[k]: v for k, v in row.items()} for row in rows])
+    return pd.concat([players, extra], ignore_index=True)
+
+
+CHEAP_YOUNG_DM = {
+    "name": "Ghost", "age": 22, "position": "Defensive Midfield", "broad_position": "Midfield",
+    "club": "Eastgate Athletic", "minutes_played": 3000, "goals": 9, "assists": 9, "market_value": 1_000_000,
+}
+
+
+def test_retired_players_are_not_recommended(players):
+    # Last season was 2019: Transfermarkt still lists retired players under their old club.
+    data = with_extra_rows(players, {**CHEAP_YOUNG_DM, "player_id": 99, "season": 2019})
+
+    assert 99 not in player_ids(recommend_players(DM_REQUEST, players=data))
+
+
+def test_rows_missing_key_data_are_skipped_not_crashed_on(players):
+    data = with_extra_rows(
+        players,
+        {**CHEAP_YOUNG_DM, "player_id": 97, "season": 2024, "age": None},
+        {**CHEAP_YOUNG_DM, "player_id": 98, "season": 2024, "club": None},
+        {**CHEAP_YOUNG_DM, "player_id": 96, "season": 2024, "market_value": None},
+    )
+
+    result = recommend_players(DM_REQUEST, players=data)
+    assert player_ids(result) == {12, 13, 19}
+
+
+def test_valuation_model_gets_its_expected_inputs(players, monkeypatch):
+    # Developer 2's model needs these exact keys, whatever Developer 1 names the columns.
+    calls = []
+
+    def fake_model(player_data):
+        calls.append(player_data)
+        return {"predicted_value": 1_000_000, "currency": "EUR", "model": "fake"}
+
+    monkeypatch.setattr("recruitment.valuation._predict", fake_model)
+    recommend_players(DM_REQUEST, players=players)
+
+    lee = next(c for c in calls if c["club"] == "Southport United" and c["age"] == 21)
+    assert lee == {
+        "age": 21, "minutes_played": 2600, "goals": 2, "assists": 3,
+        "position": "Midfield", "league": None, "club": "Southport United",
+    }
