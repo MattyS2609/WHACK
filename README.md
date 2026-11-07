@@ -2,18 +2,23 @@
 
 Football scouting and recruitment intelligence platform.
 
-## Setup
+## Backend setup
 
 From the repository root:
 
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-On macOS, install the OpenMP runtime required by XGBoost:
+On macOS or Linux, use the equivalent virtual-environment activation command. If
+XGBoost cannot load on macOS, install its OpenMP runtime:
 
-    brew install libomp
-    export DYLD_LIBRARY_PATH="/opt/homebrew/opt/libomp/lib:$DYLD_LIBRARY_PATH"
+```bash
+brew install libomp
+export DYLD_LIBRARY_PATH="/opt/homebrew/opt/libomp/lib:$DYLD_LIBRARY_PATH"
+```
 
 Build the real dataset, model, and research report:
 
@@ -24,7 +29,7 @@ Build the real dataset, model, and research report:
 The data pipeline writes data/cleaned_players.csv and the processed tables.
 Research writes research/reports/latest.json and latest.md.
 
-## Environment variables
+## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -33,14 +38,13 @@ Research writes research/reports/latest.json and latest.md.
 | RECRUITMENT_PLAYERS_CSV | data/cleaned_players.csv | Player data override |
 | RECRUITMENT_CLUBS_CSV | data/processed/clubs.csv | Club data override |
 | RECRUITMENT_VALUATION_HISTORY_CSV | pipeline default | Valuation-history override |
-| NEXT_PUBLIC_MOCK_MODE | true | Frontend mock switch; use false for real data |
 | NEXT_PUBLIC_API_URL | http://localhost:8000 | FastAPI URL used by the frontend |
-| ASSISTANT_MOCK_MODE | true | Local assistant text when true |
-| OPENAI_API_KEY | unset | Required only when assistant mock mode is false |
-| OPENAI_MODEL | gpt-4o-mini | OpenAI-compatible model name |
-| OPENAI_API_URL | OpenAI chat-completions URL | OpenAI-compatible endpoint |
+| OLLAMA_API_URL | http://localhost:11434 | Local Ollama API base URL |
+| OLLAMA_MODEL | llama3.2:3b | Ollama model used by assistant endpoints |
+| OLLAMA_TIMEOUT_SECONDS | 120 | Maximum wait for an Ollama response |
 
-Never commit OPENAI_API_KEY or any .env file.
+The frontend always uses the FastAPI backend. The status badge reports **Live
+data** only when Ollama is running and the configured model is installed.
 
 ## Frontend
 
@@ -60,12 +64,13 @@ Configure `frontend/.env.local`:
 NEXT_PUBLIC_API_URL=http://localhost:8000
 ```
 
-### Demo flow
+### Main user flow
 
 1. Open **Player valuation** and search a player to inspect measured stats, value history, error band and 1–3 season forecast.
 2. Use **Club recruitment** to rank targets by position, budget and age.
 3. Use **Custom analysis** to test a hypothetical player profile.
 4. Open **AI research** to compare models and see real/lucky/inconclusive verdicts.
+5. Ask the local Ollama assistant to propose and test a hypothesis using XGBoost by default, with occasional Random Forest runs for diversity.
 
 ### Backend integration
 
@@ -88,21 +93,21 @@ OLLAMA_TIMEOUT_SECONDS=120
 
 The status badge shows live data only when Ollama is running and that model is installed. Otherwise it shows demo data and assistant requests return an explicit service-unavailable error; no paid API key is required.
 
-The report prompt must pass only backend-supplied player fields and should keep measured statistics separate from generated opinion. The current mock report follows the same constraint: it interpolates supplied statistics and labels conclusions as fit, strengths, weaknesses, value, and risk rather than inventing new metrics.
+Assistant prompts use only backend-supplied measurements and keep measured statistics separate from generated opinion.
 
 ## Data and model pipeline
 
 Canonical attribute names and cleaning rules are documented in [data/SCHEMA.md](data/SCHEMA.md).
 From the repository root:
 
-```sh
-python3 -m venv valuation/.venv
-source valuation/.venv/bin/activate
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 python -m data.data_pipeline --download
 python -m valuation.train_model
 python -m research.run
-DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib python -m pytest -q
+python -m pytest -q
 uvicorn backend.main:app --reload
 ```
 
@@ -115,8 +120,6 @@ historical numeric features; current profile categories are excluded.
 The backend exposes `/players`, `/players/{player_id}`, `/custom-player/analyse`,
 `/assistant/*`, `/positions`, `/clubs`, `/clubs/{club}/needs` and
 `/recommendations`. Assistant text uses only supplied measurements and opinions
-are labelled separately; provide any production LLM key through an environment
-variable and never commit it.
 See [validation status](docs/pipeline-validation.md) for tested paths and limitations.
 
 ## API routes
@@ -135,17 +138,29 @@ Research: GET /research/hypotheses, GET /research/experiments, GET
 Assistant: POST /assistant/hypotheses, POST /assistant/summary, and POST
 /assistant/scouting-report.
 
-## Real-data smoke demo
+## Run the application
 
-Start the API with uvicorn backend.main:app --reload and the frontend with
-NEXT_PUBLIC_MOCK_MODE=false npm run dev from frontend/. Then open
-http://localhost:3000 and search a player, inspect their valuation history and
-forecast, choose a real club, run a shortlist, inspect research verdicts, and
-try custom analysis.
+Install and start Ollama, then download the local model:
 
-The backend routes can also be exercised without a separate server:
+```powershell
+ollama pull llama3.2:3b
+```
 
-    DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib python -m scripts.smoke_demo
+Start the backend from the repository root:
 
-Use --skip-research-run for a faster read-only check. The default smoke command
-also exercises POST /research/run and may update the research report.
+```powershell
+uvicorn backend.main:app --reload
+```
+
+In a second terminal, start the frontend:
+
+```powershell
+Set-Location frontend
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Search a player, inspect
+their forecast, run a recruitment shortlist, test custom analysis, and try the
+AI research assistant. Ollama runs locally; no paid API key or sign-in is
+required.
