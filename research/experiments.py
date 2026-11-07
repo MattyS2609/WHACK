@@ -267,6 +267,7 @@ def run_experiment(raw_config: dict, data: pd.DataFrame) -> ExperimentRun:
     )
 
 
-def save_experiment(record: dict, directory=config.EXPERIMENTS_DIR) -> None:
+def save_experiment(record: dict, directory=None) -> None:
+    directory = directory or config.EXPERIMENTS_DIR
     directory.mkdir(parents=True, exist_ok=True)
     (directory / f"{record['id']}.json").write_text(json.dumps(record, indent=2, allow_nan=False) + "\n")
