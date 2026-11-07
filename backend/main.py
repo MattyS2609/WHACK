@@ -11,7 +11,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.routes import assistant, players, recruitment
+from backend.routes import assistant, players, recruitment, research
 
 app = FastAPI(title="WHACK scouting API")
 
@@ -27,3 +27,4 @@ app.add_middleware(
 app.include_router(recruitment.router)  # Developer 3: /positions, /clubs, /clubs/{club}/needs, /recommendations
 app.include_router(players.router)
 app.include_router(assistant.router)
+app.include_router(research.router)  # Developer 2: /research/hypotheses, /experiments, /report, /run
