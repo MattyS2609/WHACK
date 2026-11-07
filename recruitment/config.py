@@ -69,3 +69,20 @@ AGE_ZERO_SCORE = 33
 # Explanations: a part scoring at or above STRENGTH_AT is a strength, at or below WEAKNESS_AT a weakness.
 STRENGTH_AT = 70
 WEAKNESS_AT = 30
+
+# Club analysis: how many players each position needs before depth counts as thin.
+SQUAD_DEPTH_NEEDED = {
+    "Goalkeeper": 2,
+    "Centre-Back": 3,
+    "Left-Back": 1,
+    "Right-Back": 1,
+    "Defensive Midfield": 2,
+    "Central Midfield": 2,
+    "Attacking Midfield": 1,
+    "Left Winger": 1,
+    "Right Winger": 1,
+    "Centre-Forward": 2,
+    "Second Striker": 0,
+}
+AGEING_AVERAGE_AGE = 30  # a position averaging this age or older is flagged
+OUTPUT_NOT_JUDGED = ["Goalkeeper", "Centre-Back"]  # goals + assists say little here

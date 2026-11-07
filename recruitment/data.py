@@ -25,3 +25,9 @@ def load_players(path: Path | str | None = None) -> pd.DataFrame:
             path = config.FIXTURE_CSV
 
     return pd.read_csv(path)
+
+
+def latest_season(players: pd.DataFrame) -> pd.DataFrame:
+    """Keep only each player's most recent season, so nobody is counted twice."""
+    col = config.COLUMNS
+    return players.sort_values(col["season"]).drop_duplicates(col["player_id"], keep="last")

@@ -14,7 +14,7 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | --- | --- |
 | `recommend_players()`: filtering, scoring, ranking | Built and tested |
 | `strengths` / `weaknesses` and raw `stats` in each recommendation | Built and tested |
-| `analyse_club()`, `list_clubs()` | Not built yet (step 5); calling them raises `NotImplementedError` |
+| `analyse_club()`, `list_clubs()` | Built and tested |
 | Real data and real valuation model | Not connected; falls back to sample data and market value (see below) |
 
 ## Public interface
@@ -74,22 +74,31 @@ Output (all values are plain JSON-safe types):
 - `stats` holds the raw season figures behind the scores.
 - Raises `ValueError` with a readable message for a missing required field, unknown position, or invalid weights. Map it to HTTP 422.
 
-### `analyse_club(club)` and `list_clubs()` (planned, step 5)
-
-Planned output of `analyse_club("Arsenal")`; treat as a draft until built:
+### `analyse_club(club, players=None) -> dict`
 
 ```json
 {
-  "club": "Arsenal",
+  "club": "Northbridge FC",
   "positions": [
-    {"position": "Defensive Midfield", "players": 1, "average_age": 31.0,
-     "minutes_share": 0.42, "need_level": "high", "reasons": ["Only 1 player"]}
+    {"position": "Defensive Midfield", "players": 1, "names": ["Eli Stub"], "average_age": 33.0,
+     "need_level": "high",
+     "reasons": ["Only 1 player (2 needed)", "Average age 33.0",
+                 "Low output: 0.06 goals + assists per 90, better than only 30% of players at Defensive Midfield"]},
+    {"position": "Left-Back", "players": 0, "names": [], "average_age": null,
+     "need_level": "high", "reasons": ["No players"]}
   ],
-  "needs": ["Defensive Midfield"]
+  "needs": ["Defensive Midfield", "Left-Back"]
 }
 ```
 
-`list_clubs()` will return a sorted `list[str]` of club names.
+- `positions` has one entry per `config.POSITIONS`, in that order. `average_age` is `null` when there are no players.
+- Each position is judged on depth (fewer than `config.SQUAD_DEPTH_NEEDED`), age (average ≥30) and output (goals + assists per 90 in the bottom 30% for that position; not judged for goalkeepers and centre-backs).
+- `need_level`: `"high"` (no players, or 2+ problems), `"medium"` (1 problem) or `"none"`. `needs` lists positions that aren't `"none"`, most urgent first. A natural UI: pre-fill the recruitment form's position with `needs[0]`.
+- `club` is the club **name**. Raises `ValueError` if no players belong to it; map to HTTP 404.
+
+### `list_clubs(players=None) -> list[str]`
+
+Sorted club names from each player's latest season, for the club selector.
 
 ## Developer 1: data
 
@@ -131,8 +140,8 @@ Suggested endpoint mapping:
 | Endpoint | Call |
 | --- | --- |
 | `POST /recommendations` | `recommend_players(body)` → return as-is; `ValueError` → 422 with the message |
-| `GET /clubs` | `list_clubs()` (step 5) |
-| `GET /clubs/{id}/needs` | `analyse_club(name)` (step 5). Recruitment identifies clubs by **name**, not ID. |
+| `GET /clubs` | `list_clubs()` |
+| `GET /clubs/{id}/needs` | `analyse_club(name)`; `ValueError` → 404. Recruitment identifies clubs by **name**, not ID. |
 | `GET /positions` (optional) | `config.POSITIONS`, to populate the form's position dropdown |
 
 Frontend notes:

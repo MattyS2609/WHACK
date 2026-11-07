@@ -40,15 +40,15 @@ def score_candidates(
     stats = supported_attributes(requirements.get("preferred_attributes")) or config.PERFORMANCE_STATS
     minutes = COL["minutes_played"]
 
-    performance = _percentile(_per_90(candidates, stats), _per_90(reference, stats))
-    tactical_fit = _percentile(candidates[minutes], reference[minutes])
-    price = _percentile(candidates["predicted_value"], reference[COL["market_value"]])
+    performance = percentile(per_90(candidates, stats), per_90(reference, stats))
+    tactical_fit = percentile(candidates[minutes], reference[minutes])
+    price = percentile(candidates["predicted_value"], reference[COL["market_value"]])
     quality = (performance + tactical_fit) / 2
     value_for_money = (50 + (quality - price) / 2).clip(0, 100)
     age_potential = _age_score(candidates[COL["age"]])
 
     scored = candidates.assign(
-        output_per_90=_per_90(candidates, stats, floor=0),  # true rate, for explanations
+        output_per_90=per_90(candidates, stats, floor=0),  # true rate, for explanations
         performance=performance,
         tactical_fit=tactical_fit,
         value_for_money=value_for_money,
@@ -124,7 +124,7 @@ def explain(player: dict, requirements: dict) -> tuple[list[str], list[str]]:
     )
 
 
-def _per_90(players: pd.DataFrame, stats: list[str], floor: int = config.MIN_MINUTES_FOR_RATE) -> pd.Series:
+def per_90(players: pd.DataFrame, stats: list[str], floor: int = config.MIN_MINUTES_FOR_RATE) -> pd.Series:
     """Chosen stats per 90 minutes. Players below `floor` minutes are treated as having `floor`."""
     output = players[[COL[s] for s in stats]].sum(axis=1)
     minutes = players[COL["minutes_played"]].clip(lower=max(floor, 1))
@@ -135,7 +135,7 @@ def _money(eur: float) -> str:
     return f"€{eur / 1e6:.1f}m" if eur >= 1e6 else f"€{eur / 1e3:.0f}k"
 
 
-def _percentile(values: pd.Series, reference: pd.Series) -> pd.Series:
+def percentile(values: pd.Series, reference: pd.Series) -> pd.Series:
     """Percent of `reference` below each value, counting ties as half. Equal to all -> 50."""
     ref = np.sort(reference.dropna().to_numpy(dtype=float))
     if len(ref) == 0:

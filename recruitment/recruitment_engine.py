@@ -41,7 +41,7 @@ returns
 import pandas as pd
 
 from recruitment import config
-from recruitment.data import load_players
+from recruitment.data import latest_season, load_players
 from recruitment.scoring import explain, resolve_weights, score_candidates, supported_attributes
 from recruitment.valuation import predicted_value
 
@@ -63,7 +63,7 @@ def recommend_players(
     if players is None:
         players = load_players()
 
-    current = _latest_season(players)
+    current = latest_season(players)
     position_pool = current[current[COL["position"]] == requirements["position"]]
     candidates = filter_candidates(current, requirements)
     candidates = candidates.assign(
@@ -112,11 +112,6 @@ def _validate(requirements: dict) -> None:
             f"Unknown position {requirements['position']!r}. "
             f"Valid positions: {', '.join(config.POSITIONS)}"
         )
-
-
-def _latest_season(players: pd.DataFrame) -> pd.DataFrame:
-    """Keep only each player's most recent season, so nobody is recommended twice."""
-    return players.sort_values(COL["season"]).drop_duplicates(COL["player_id"], keep="last")
 
 
 def _to_recommendation(player: dict, requirements: dict) -> dict:
