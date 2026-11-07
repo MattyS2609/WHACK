@@ -3,6 +3,12 @@ import json
 import os
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
+
+import numpy as np
+
+from valuation.tests.synthetic_data import random_testing_frame
 import unittest
 from unittest.mock import patch
 
@@ -50,6 +56,7 @@ class ValuationTests(unittest.TestCase):
                               ("age", float("inf")), ("player_id", None)]:
             with self.subTest(column=column):
                 frame = synthetic_frame()
+                frame[column] = frame[column].astype(object)
                 frame.loc[0, column] = value
                 frame.to_csv(self.csv, index=False)
                 with self.assertRaises(ValueError):
@@ -87,6 +94,55 @@ class ValuationTests(unittest.TestCase):
             del player["age"]
             with self.assertRaisesRegex(ValueError, "age"):
                 predict_player_value(player)
+
+    def test_random_data_learns_and_cli_round_trip(self):
+        frame = random_testing_frame()
+        frame.to_csv(self.csv, index=False)
+        model = self.root / "TEST_ONLY_random.joblib"
+        report_path = self.root / "TEST_ONLY_report.json"
+        completed = subprocess.run(
+            [sys.executable, "-m", "valuation.train_model", "--data", str(self.csv),
+             "--model", str(model), "--report", str(report_path)],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        report = json.loads(report_path.read_text())
+        baseline = report["validation"]["MedianBaseline"]["mae_eur"]
+        for name in ["RandomForest", "XGBoost"]:
+            self.assertLess(report["validation"][name]["mae_eur"], baseline * .5)
+        self.assertLess(report["test"]["wape_percent"], 15)
+        artifact = joblib.load(model)
+        test = chronological_split(load_data(self.csv))[2]
+        expected = np.maximum(0, artifact["pipeline"].predict(test[artifact["features"]]))
+        with patch.dict(os.environ, {"VALUATION_MODEL_PATH": str(model)}):
+            actual = [predict_player_value(row)["predicted_value"] for row in test.to_dict("records")]
+        np.testing.assert_allclose(actual, expected, rtol=1e-6)
+        print("\nSYNTHETIC TEST ONLY:", json.dumps({
+            "selected": report["selected_model"], "validation": report["validation"],
+            "test": report["test"],
+        }))
+
+    def test_all_missing_features_and_zero_targets(self):
+        frame = synthetic_frame()
+        from valuation.data import FEATURES
+        for column in FEATURES:
+            frame[column] = np.nan
+        frame["market_value"] = 0
+        frame.to_csv(self.csv, index=False)
+        model = self.root / "TEST_ONLY_empty_features.joblib"
+        report = train_model(self.csv, model)
+        self.assertIsNone(report["test"]["wape_percent"])
+        with patch.dict(os.environ, {"VALUATION_MODEL_PATH": str(model)}):
+            result = predict_player_value(dict.fromkeys(FEATURES))
+        self.assertEqual(result["predicted_value"], 0)
+
+    def test_insufficient_dates_and_path_collision(self):
+        frame = synthetic_frame().iloc[:4]
+        frame.to_csv(self.csv, index=False)
+        with self.assertRaisesRegex(ValueError, "three distinct"):
+            train_model(self.csv, self.root / "test.joblib")
+        with self.assertRaisesRegex(ValueError, "distinct"):
+            train_model(self.csv, self.csv)
 
     def test_missing_artifact(self):
         with patch.dict(os.environ, {"VALUATION_MODEL_PATH": str(self.root / "missing.joblib")}):

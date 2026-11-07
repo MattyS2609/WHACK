@@ -90,14 +90,19 @@ training of all candidates, prediction round trips, target exclusion, unseen
 categories, missing values, temporal splitting, validation, and player weighting.
 They never populate the production model or report with synthetic results.
 
-Dependency downloads in the current environment failed because PyPI DNS resolution
-was unavailable, including an approved network retry. Full tests remain unexecuted
-until dependencies can be installed. Syntax, CLI help and dependency-free error
-paths can be checked independently. Version ranges are declared; lock exact
-versions after the first successful full test run.
+Dependencies are now installed and all eight tests pass, including real fitting
+of all three candidates, CLI export and prediction round trips. The seeded random
+fixture contains 600 clearly marked testing observations; generated CSVs, models
+and JSON reports live in temporary directories and are automatically removed.
+See `reports/synthetic-testing.md` for results and limits. The all-missing
+categorical case uncovered a dtype bug which is now fixed and regression-tested.
 
-Next: supply a CSV satisfying this documented contract, install dependencies, run
-the tests and training command, inspect the generated evaluation, and exercise the
+`requirements-lock.txt` records the tested Python 3.14 Linux environment. Use
+`python -m pip install -r valuation/requirements-lock.txt` to reproduce these
+versions on a compatible platform; `requirements.txt` retains broader ranges.
+
+Next: supply a real CSV satisfying this documented contract, run the training
+command, inspect the generated evaluation, and exercise the
 public function on a real historical example. This requires no contact with other
 developers.
 

@@ -18,7 +18,8 @@ def feature_frame(frame):
         if not np.isfinite(present).all() or (present < 0).any():
             raise ValueError(f"{name} must contain finite non-negative numbers or missing values")
     for name in CATEGORICAL_FEATURES:
-        result[name] = result[name].map(lambda value: np.nan if pd.isna(value) else str(value))
+        # Preserve categorical dtype even when every value is missing.
+        result[name] = result[name].map(lambda value: np.nan if pd.isna(value) else str(value)).astype(object)
     return result
 
 
