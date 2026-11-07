@@ -40,7 +40,8 @@ def backtest_forecasts(players: pd.DataFrame, as_of_season: int | Iterable[int] 
     actual = table.set_index(["player_id", "season"])["value"]
     rows = []
     for season in seasons:
-        forecaster = Forecaster(players[pd.to_numeric(players["season_start_year"], errors="coerce") <= season])
+        forecaster = Forecaster(players[pd.to_numeric(players["season_start_year"], errors="coerce") <= season],
+                                from_todays_value=False)
         for player_id, current in table[table["season"] == season][["player_id", "value"]].itertuples(index=False):
             future = actual.get((player_id, season + horizon))
             if future is None:
@@ -87,7 +88,8 @@ def backtest_recommendations(players: pd.DataFrame, as_of_season: int | Iterable
         pool = pool.dropna(subset=["change"])
         if pool.empty:
             continue
-        forecaster = Forecaster(players[pd.to_numeric(players["season_start_year"], errors="coerce") <= season])
+        forecaster = Forecaster(players[pd.to_numeric(players["season_start_year"], errors="coerce") <= season],
+                                from_todays_value=False)
         for position, group in pool.groupby(COL["position"]):
             for pick in _top_picks(group, forecaster, top_n).itertuples(index=False):
                 peers = group[(group["player_id"] != pick.player_id)
