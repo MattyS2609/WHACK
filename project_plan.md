@@ -135,7 +135,7 @@ Developer 1 has slightly less build work because everyone depends on their table
 
 ### Prompt for Developer 3's coding agent
 
-> You own forecasting and transfer intelligence for a football valuation research platform (24-hour hackathon, now at hour 8). Read `project_brief.md`, `project_plan.md` and `recruitment/INTEGRATION.md` first. Work in `recruitment/` and `backend/routes/recruitment.py`. Keep existing endpoints working.
+> You own forecasting and transfer intelligence for a football valuation research platform (24-hour hackathon, now at hour 8). Read `project_plan.md` and `recruitment/INTEGRATION.md` first. Work in `recruitment/` and `backend/routes/recruitment.py`. Keep existing endpoints working.
 >
 > Build, test-first:
 > 1. `forecast_player_value(player_id, horizons=(1, 2, 3))` in `recruitment/forecasting.py`: find the k most similar historical player-seasons (same position, similar age, value, and recent value and performance change), then use their realised value changes 1–3 seasons later to produce median, 10th and 90th percentile values. Return the shape in `project_plan.md` section 6.2, including `comparables` and `confidence` (lower when few comparables or little history). Use only information available at the forecast date.

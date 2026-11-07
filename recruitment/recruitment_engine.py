@@ -43,6 +43,7 @@ import pandas as pd
 from recruitment import config
 from recruitment.data import current_players, load_players
 from recruitment.scoring import explain, resolve_weights, score_candidates, supported_attributes
+from recruitment.forecasting import forecast_player_value
 from recruitment.valuation import predicted_value
 
 COL = config.COLUMNS
@@ -70,6 +71,11 @@ def recommend_players(
         predicted_value=[predicted_value(p) for p in candidates.to_dict("records")]
     )
     candidates = candidates[candidates["predicted_value"] <= requirements["budget"]]
+    candidates = candidates.assign(
+        forecast_growth_pct=[
+            _forecast_growth(p, players) for p in candidates.to_dict("records")
+        ]
+    )
 
     weights = resolve_weights(requirements.get("weights"))
     scored = score_candidates(candidates, requirements, weights, reference=position_pool)
@@ -130,6 +136,17 @@ def _to_recommendation(player: dict, requirements: dict) -> dict:
         "strengths": strengths,
         "weaknesses": weaknesses,
     }
+
+
+def _forecast_growth(player: dict, players: pd.DataFrame) -> float:
+    """Use forecast growth as the development signal when historical data permits it."""
+    try:
+        forecast = forecast_player_value(int(player[COL["player_id"]]), horizons=(1,), players=players)
+        next_value = forecast["forecasts"][0]["median"]
+        current = max(float(player[COL["market_value"]]), 1.0)
+        return max(-100.0, min(100.0, (next_value / current - 1) * 100))
+    except (KeyError, TypeError, ValueError):
+        return 0.0
 
 
 def _stats(player: dict) -> dict:
