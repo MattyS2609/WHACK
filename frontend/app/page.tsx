@@ -15,6 +15,29 @@ const card = "rounded-2xl border border-line bg-white p-5 shadow-sm";
 const errorText = (error: unknown) => error instanceof Error ? error.message : "Request failed";
 function Money({ value }: { value: number | null | undefined }) { return <>{value === null || value === undefined ? "Not available" : formatMoney(value)}</>; }
 function Metric({ label, value }: { label: string; value: ReactNode }) { return <div><p className="text-xs text-muted">{label}</p><p className="mt-1 font-bold">{value}</p></div>; }
+function AssistantSummary({ text }: { text: string }) {
+  const lines = text.replace(/^Here is a concise evidence summary based on the provided JSON measurements:\s*/i, "").split(/\r?\n/);
+  const blocks: ReactNode[] = [];
+  let bullets: string[] = [];
+  const flush = () => {
+    if (!bullets.length) return;
+    blocks.push(<ul key={`bullets-${blocks.length}`} className="list-disc space-y-1 pl-5 text-muted">{bullets.map((item, index) => <li key={`${item}-${index}`}>{item.replace(/\*\*/g, "")}</li>)}</ul>);
+    bullets = [];
+  };
+  lines.forEach((line) => {
+    const value = line.trim();
+    if (!value) { flush(); return; }
+    if (value.startsWith("* ")) { bullets.push(value.slice(2)); return; }
+    flush();
+    if (/^#{1,3}\s+/.test(value)) {
+      blocks.push(<h3 key={`heading-${blocks.length}`} className="pt-2 font-bold text-forest">{value.replace(/^#{1,3}\s+/, "").replace(/\*\*/g, "")}</h3>);
+    } else {
+      blocks.push(<p key={`paragraph-${blocks.length}`} className="leading-7 text-muted">{value.replace(/\*\*/g, "")}</p>);
+    }
+  });
+  flush();
+  return <div className="space-y-3">{blocks}</div>;
+}
 const band = (player: Player) => player.errorBand ? `${formatMoney(player.errorBand.lower)}–${formatMoney(player.errorBand.upper)}` : "Not available";
 const modelLabel = (model: string | null) => ({ PreviousValueBaseline: "Previous-valuation baseline", StatisticsOnlyXGBoost: "Statistics-only XGBoost" } as Record<string, string>)[model ?? ""] ?? model ?? "Not available";
 const show = (value: number | null | undefined) => value === null || value === undefined ? "—" : value.toLocaleString("en-GB");
@@ -158,11 +181,11 @@ function Research() {
   const [report, setReport] = useState<ResearchReport | null>(null); const [error, setError] = useState(""); const [summary, setSummary] = useState(""); const [running, setRunning] = useState(false); const [open, setOpen] = useState<string | null>(null);
   const load = () => fetchResearchReport().then(setReport).catch((e) => setError(errorText(e)));
   useEffect(() => { load(); }, []);
-  async function runAssistant() { setRunning(true); setError(""); try { const allowed = await fetchResearchAllowed(); const features = ["previous_value", "age_at_season_start"].filter((item) => allowed.features.includes(item) || item === "previous_value"); const model = Math.random() < 0.1 ? "random_forest" : "xgboost"; if (!allowed.models.includes(model)) throw new Error(`${model === "xgboost" ? "XGBoost" : "Random Forest"} is not available in the backend environment.`); const proposed = await proposeHypothesis({ question: "Do the supplied features improve valuation?", model, features }); const result = await runHypothesis(proposed.hypotheses[0]); await load(); setOpen(result.id); setSummary(await summarizeResearch(result)); } catch (e) { setError(errorText(e)); } finally { setRunning(false); } }
+  async function runAssistant() { setRunning(true); setError(""); try { const allowed = await fetchResearchAllowed(); const features = ["previous_value", "age_at_season_start"].filter((item) => allowed.features.includes(item) || item === "previous_value"); const model = Math.random() < 0.1 ? "random_forest" : "xgboost"; if (!allowed.models.includes(model)) throw new Error(`${model === "xgboost" ? "XGBoost" : "Random Forest"} is not available in the backend environment.`); const proposed = await proposeHypothesis({ question: "Find a valuation approach that can beat a simple heuristic.", model, features, baseline_options: ["median", "previous_value"], instruction: "Be creative: choose the most informative baseline heuristic and a genuinely different challenger." }); const result = await runHypothesis(proposed.hypotheses[0]); await load(); setOpen(result.id); setSummary(await summarizeResearch(result)); } catch (e) { setError(errorText(e)); } finally { setRunning(false); } }
   const results = report?.results ?? [];
   return <section className="space-y-8"><div className="relative overflow-hidden rounded-[2rem] bg-forest p-7 text-white shadow-2xl shadow-forest/20 md:p-11"><div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime opacity-20 blur-3xl" /><div className="relative max-w-3xl"><div className="mb-8 flex items-center gap-3 text-xs font-bold uppercase tracking-[.18em] text-lime"><span className="pulse-dot h-2 w-2 rounded-full bg-lime" /> Research studio</div><p className="eyebrow !text-lime/70">AI research lead</p><h1 className="mt-3 max-w-2xl text-white">Turn a question into evidence.</h1><p className="mt-5 max-w-xl text-base leading-7 text-white/70">Ask the assistant to propose a valuation hypothesis, run it against unseen seasons, and explain whether the result is real, lucky, or inconclusive.</p><div className="mt-8 flex flex-wrap items-center gap-4"><button onClick={runAssistant} disabled={running} className="rounded-xl bg-lime px-5 py-3.5 font-bold text-forest shadow-lg shadow-black/10 hover:-translate-y-0.5">{running ? "Running experiment… (about a minute)" : "Ask the assistant to test a hypothesis"}</button></div></div></div>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</p>}
-    {summary && <div className={`${card} border-lime/50 bg-[#f7fbe9]`}><p className="eyebrow">Assistant readout</p><h2 className="mt-1">What the evidence says</h2><p className="mt-4 max-w-3xl whitespace-pre-line leading-7 text-muted">{summary}</p></div>}
+    {summary && <div className={`${card} border-lime/50 bg-[#f7fbe9]`}><p className="eyebrow">Assistant readout</p><h2 className="mt-1">What the evidence says</h2><div className="mt-4 max-w-3xl"><AssistantSummary text={summary} /></div></div>}
     {report?.error_findings?.length ? <div className={card}><p className="eyebrow">Error analysis</p><h2 className="mt-1">Where the best model goes wrong</h2><ul className="mt-4 list-disc space-y-2 pl-5 text-sm">{report.error_findings.map((finding) => <li key={finding.text}>{finding.text}</li>)}</ul></div> : null}
     <div><div className="mb-4 flex items-end justify-between gap-4"><div><p className="eyebrow">Research archive</p><h2 className="mt-1 text-2xl">Evidence ledger</h2></div><span className="text-sm text-muted">{report ? `${results.length} hypotheses` : "Loading…"}</span></div>
       <div className="space-y-4">{results.map((result) => <article key={result.id} className={card}><div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-bold uppercase tracking-widest text-muted">{result.id}</p><h2 className="mt-1 text-xl">{result.question}</h2></div><span className={`rounded-full px-3 py-1 text-xs font-bold ${result.verdict === "real" ? "bg-mint text-forest" : result.verdict === "lucky" ? "bg-[#fff0c7] text-[#815b00]" : "bg-paper text-muted"}`}>{result.verdict}</span></div>

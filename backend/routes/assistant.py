@@ -37,8 +37,11 @@ def _llm(data: dict[str, Any], label: str, *, json_response: bool = False) -> st
     if json_response:
         prompt += (
             "\nReturn only one JSON object with exactly these fields: "
-            'question (string), model (string), and features (array of strings). '
-            "Do not use markdown or explanatory text."
+            'question (string), baseline_model (string), baseline_features (array of strings), '
+            'challenger_model (string), and challenger_features (array of strings). '
+            "Choose a meaningful baseline heuristic from the supplied baseline options. "
+            "Do not default to previous_value unless it is the most appropriate comparison. "
+            "Choose a challenger that tests a distinct, plausible idea. Do not use markdown or explanatory text."
         )
     try:
         request = {
@@ -119,9 +122,9 @@ def scouting_report(payload: Payload) -> dict[str, str]:
     return _text(payload.data, "Scouting report")
 
 
-def _hypothesis_id(model: str, features: list[str]) -> str:
+def _hypothesis_id(baseline_model: str, model: str, features: list[str]) -> str:
     """Stable per configuration, so new configurations add to the report instead of replacing one."""
-    digest = hashlib.sha1(f"{model}|{','.join(sorted(features))}".encode()).hexdigest()[:6]
+    digest = hashlib.sha1(f"{baseline_model}|{model}|{','.join(sorted(features))}".encode()).hexdigest()[:6]
     return f"assistant-{model[:20]}-{digest}"
 
 
@@ -158,30 +161,29 @@ def hypotheses(payload: Payload) -> dict[str, Any]:
         source = "ollama"
     except LLMUnavailable:
         # Offline: test the configuration the user asked about, validated below like any proposal.
-        proposal = {"question": config.get("question"), "model": config.get("model") or "xgboost",
-                    "features": config.get("features") or ["previous_value", "age_at_season_start"]}
+        proposal = {"question": config.get("question"), "baseline_model": "previous_value",
+                    "baseline_features": ["previous_value"], "challenger_model": config.get("model") or "xgboost",
+                    "challenger_features": config.get("features") or ["previous_value", "age_at_season_start"]}
         source = "template"
-    requested_model = config.get("model")
-    requested_features = config.get("features")
-    if (
-        proposal.get("model") == "previous_value"
-        and proposal.get("features", ["previous_value"]) == ["previous_value"]
-        and requested_model in allowed["models"]
-        and isinstance(requested_features, list)
-        and requested_features
-    ):
-        proposal["model"] = requested_model
-        proposal["features"] = requested_features
-    model = proposal.get("model", "previous_value")
-    features = proposal.get("features", ["previous_value"])
-    if model not in allowed["models"] or not isinstance(features, list) or not set(features).issubset(allowed["features"]):
+    baseline_model = proposal.get("baseline_model")
+    baseline_features = proposal.get("baseline_features")
+    if baseline_model is None:
+        baseline_model = "median" if source == "ollama" else "previous_value"
+        baseline_features = []
+    baseline_features = baseline_features or []
+    challenger_model = proposal.get("challenger_model", proposal.get("model", "xgboost"))
+    challenger_features = proposal.get("challenger_features", proposal.get("features", ["previous_value", "age_at_season_start"]))
+    if baseline_model not in allowed["models"] or not isinstance(baseline_features, list) or not set(baseline_features).issubset(allowed["features"]):
         raise HTTPException(status_code=422, detail="Hypothesis uses a model or feature outside the allowed research set")
-    if model == "previous_value" and features == ["previous_value"]:
-        raise HTTPException(status_code=422, detail="The assistant proposed no change from the baseline")
-    return {"source": source, "hypotheses": [{
-        "id": _hypothesis_id(model, features),
+    if challenger_model not in allowed["models"] or not isinstance(challenger_features, list) or not set(challenger_features).issubset(allowed["features"]):
+        raise HTTPException(status_code=422, detail="Hypothesis uses a model or feature outside the allowed research set")
+    hypothesis = {
+        "id": _hypothesis_id(baseline_model, challenger_model, challenger_features),
         "question": str(proposal.get("question") or "Does this configuration improve MAE?"),
-        "baseline": {"model": "previous_value", "features": ["previous_value"]},
-        "challenger": {"model": model, "features": features},
+        "baseline": {"model": baseline_model, "features": baseline_features},
+        "challenger": {"model": challenger_model, "features": challenger_features},
         "submitted_by": "assistant",
-    }]}
+    }
+    if baseline_model == challenger_model and baseline_features == challenger_features:
+        raise HTTPException(status_code=422, detail="The assistant proposed no change from the baseline")
+    return {"source": source, "hypotheses": [hypothesis]}

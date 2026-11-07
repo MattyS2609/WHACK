@@ -72,7 +72,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 2. **Player valuation:** search for a player (accents optional) to see their predicted value and the model behind it, their season-by-season trajectory, a 1–3 season forecast with confidence, and destinations for the next three windows.
 3. **Club recruitment:** choose a club and position to see squad needs and a ranked shortlist with market value and forecast growth.
 4. **Custom analysis:** enter a player who isn't in the data to get a value estimate, forecast and destinations. Add a previous market value if known; without one, a labelled statistics-only model is used.
-5. **Assistant:** ask it to propose and test a hypothesis. This takes about a minute and adds the result to the report.
+5. **Assistant:** ask Ollama to creatively choose a baseline heuristic (median or previous valuation) and test a distinct challenger. XGBoost is the default challenger, with occasional Random Forest runs for diversity. This takes about a minute and adds the result to the report.
 
 ### Backend integration
 
