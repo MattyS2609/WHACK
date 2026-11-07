@@ -113,8 +113,12 @@ def explain(player: dict, requirements: dict) -> tuple[list[str], list[str]]:
         ),
     }
 
+    if pd.isna(player["output_per_90"]):
+        lines.pop("performance")
     strengths = [(player[k], good) for k, (good, _) in lines.items() if player[k] >= config.STRENGTH_AT]
     weaknesses = [(player[k], bad) for k, (_, bad) in lines.items() if player[k] <= config.WEAKNESS_AT]
+    if pd.isna(player["output_per_90"]):
+        weaknesses.append((-1, "Performance statistics are missing; output score is neutral"))
     if minutes < config.MIN_MINUTES_FOR_RATE:
         weaknesses.append((-1, f"Small sample: only {minutes:,} minutes, so per-90 stats are less reliable"))
 
@@ -126,7 +130,7 @@ def explain(player: dict, requirements: dict) -> tuple[list[str], list[str]]:
 
 def per_90(players: pd.DataFrame, stats: list[str], floor: int = config.MIN_MINUTES_FOR_RATE) -> pd.Series:
     """Chosen stats per 90 minutes. Players below `floor` minutes are treated as having `floor`."""
-    output = players[[COL[s] for s in stats]].sum(axis=1)
+    output = players[[COL[s] for s in stats]].sum(axis=1, min_count=len(stats))
     minutes = players[COL["minutes_played"]].clip(lower=max(floor, 1))
     return (output / minutes * 90).where(players[COL["minutes_played"]] > 0, 0.0)
 
@@ -143,7 +147,8 @@ def percentile(values: pd.Series, reference: pd.Series) -> pd.Series:
     vals = values.to_numpy(dtype=float)
     below = np.searchsorted(ref, vals, side="left")
     at_or_below = np.searchsorted(ref, vals, side="right")
-    return pd.Series((below + at_or_below) / 2 / len(ref) * 100, index=values.index)
+    result = pd.Series((below + at_or_below) / 2 / len(ref) * 100, index=values.index)
+    return result.where(values.notna(), 50.0)
 
 
 def _age_score(ages: pd.Series) -> pd.Series:

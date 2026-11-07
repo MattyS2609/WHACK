@@ -1,1 +1,4 @@
-pandas>=2.0,<3
+# Shared pipeline, valuation, recruitment and API environment.
+-r valuation/requirements.txt
+-r recruitment/requirements.txt
+-r backend/requirements.txt

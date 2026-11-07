@@ -14,7 +14,7 @@ def _load_artifact(path, modified_ns, size):
     import joblib
     from .data import FEATURES
     artifact = joblib.load(path)
-    if (not isinstance(artifact, dict) or artifact.get("schema_version") != 1
+    if (not isinstance(artifact, dict) or artifact.get("schema_version") != 2
             or artifact.get("features") != FEATURES or artifact.get("currency") != "EUR"
             or not isinstance(artifact.get("model"), str)
             or not hasattr(artifact.get("pipeline"), "predict")):

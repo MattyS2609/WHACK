@@ -33,17 +33,12 @@ def build_candidates():
     from sklearn.ensemble import RandomForestRegressor
     from sklearn.impute import SimpleImputer
     from sklearn.pipeline import Pipeline
-    from sklearn.preprocessing import OneHotEncoder
     from xgboost import XGBRegressor
-    from .config import NUMERIC_FEATURES, CATEGORICAL_FEATURES
+    from .config import NUMERIC_FEATURES
 
     def pipeline(model):
         preprocessing = ColumnTransformer([
             ("numeric", SimpleImputer(strategy="median", keep_empty_features=True), list(NUMERIC_FEATURES)),
-            ("categorical", Pipeline([
-                ("imputer", SimpleImputer(strategy="constant", fill_value="unknown", keep_empty_features=True)),
-                ("encoder", OneHotEncoder(handle_unknown="ignore")),
-            ]), list(CATEGORICAL_FEATURES)),
         ])
         return Pipeline([("preprocessing", preprocessing), ("model", model)])
 
@@ -99,13 +94,15 @@ def train_model(data_path: Path, model_path: Path = MODEL_PATH, report_path: Pat
         "versions": {name: version(name) for name in ["pandas", "scikit-learn", "xgboost", "joblib", "numpy"]},
         "limitations": [
             "Feature cutoff dates are validated but source provenance cannot be verified automatically.",
+            "Estimates the next recorded market value within 365 days after a season snapshot, not a live quote.",
+            "Current club, league and position labels are excluded because historical provenance is unavailable.",
             "Repeated observations are correlated; player-balanced MAE is reported, not independence-based confidence intervals.",
             "Small chronological windows may give unstable estimates. No accuracy threshold is guaranteed.",
             "Negative predictions are clipped to zero consistently in evaluation and serving.",
             "Model is fitted on training dates only; validation selects it and test evaluates it without refitting.",
         ],
     }
-    artifact = {"schema_version": 1, "pipeline": pipeline, "features": FEATURES,
+    artifact = {"schema_version": 2, "pipeline": pipeline, "features": FEATURES,
                 "model": selected, "currency": "EUR", "metadata": report}
     model_path.parent.mkdir(parents=True, exist_ok=True)
     report_path.parent.mkdir(parents=True, exist_ok=True)

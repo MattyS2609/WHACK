@@ -4,6 +4,8 @@ from __future__ import annotations
 import argparse
 import gzip
 import io
+import json
+import numpy as np
 import re
 import tempfile
 import urllib.request
@@ -12,6 +14,11 @@ from typing import Iterable
 from zipfile import ZipFile
 
 import pandas as pd
+
+if __package__:
+    from .contracts import VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
+else:  # Support the existing direct-script command.
+    from contracts import VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
 
 DATA_BASE_URL = "https://pub-e682421888d945d684bcae889b0ec20.r2.dev/data"
 ARCHIVE_URL = f"{DATA_BASE_URL}/transfermarkt-datasets.zip"
@@ -55,10 +62,16 @@ def download_tables(raw_dir: Path, tables: Iterable[str] = TABLES) -> None:
             )
             with urllib.request.urlopen(request) as response:
                 content_range = response.headers.get("Content-Range", "")
-                match = re.search(r"/(\\d+)$", content_range)
+                match = re.search(r"/(\d+)$", content_range)
                 if match:
                     total = int(match.group(1))
                 chunk = response.read()
+                if not content_range:
+                    if start != 0:
+                        raise RuntimeError("Server ignored a subsequent range request")
+                    total = len(chunk)  # Server returned the whole archive.
+                elif not match:
+                    raise RuntimeError(f"Invalid Content-Range: {content_range}")
             if not chunk:
                 raise RuntimeError("The upstream archive returned an empty response.")
             archive.write(chunk)
@@ -89,7 +102,8 @@ def _require_columns(frame: pd.DataFrame, table: str, columns: Iterable[str]) ->
 
 
 def _clean_id(series: pd.Series) -> pd.Series:
-    return pd.to_numeric(series, errors="coerce").astype("Int64")
+    numeric = pd.to_numeric(series, errors="coerce")
+    return numeric.where(np.isfinite(numeric) & numeric.gt(0) & numeric.mod(1).eq(0)).astype("Int64")
 
 
 def _season(dates: pd.Series) -> pd.Series:
@@ -132,7 +146,18 @@ def _filter_appearances(appearances: pd.DataFrame, games: pd.DataFrame) -> pd.Da
     """Keep requested competitions and only post-R16 FIWC/EURO matches."""
     _require_columns(appearances, "appearances", ("game_id", "player_id"))
     _require_columns(games, "games", ("game_id", "competition_id", "round"))
-    games = games[["game_id", "competition_id", "round"]].drop_duplicates("game_id")
+    appearances = appearances.copy()
+    games = games.copy()
+    for frame, columns in [(appearances, ["game_id", "player_id"]), (games, ["game_id"])]:
+        for column in columns:
+            frame[column] = _clean_id(frame[column])
+    appearances = appearances.dropna(subset=["game_id", "player_id"]).drop_duplicates()
+    games = games.dropna(subset=["game_id"])
+    games = games[["game_id", "competition_id", "round"]].drop_duplicates()
+    if games.duplicated("game_id").any():
+        raise ValueError("Conflicting games with the same game_id")
+    if appearances.duplicated(["game_id", "player_id"]).any():
+        raise ValueError("Conflicting appearances for the same player/game")
     appearance_columns = [
         column for column in appearances.columns if column not in {"competition_id", "round"}
     ]
@@ -140,12 +165,12 @@ def _filter_appearances(appearances: pd.DataFrame, games: pd.DataFrame) -> pd.Da
         games, on="game_id", how="inner", validate="many_to_one"
     )
     filtered["competition_id"] = filtered["competition_id"].astype("string").str.upper()
-    filtered["round_normalized"] = filtered["round"].astype("string").str.lower()
+    filtered["round_normalized"] = filtered["round"].astype("string").str.lower().str.strip()
     is_allowed = filtered["competition_id"].isin(ALLOWED_COMPETITIONS)
     is_post_round_of_16 = (
         ~filtered["competition_id"].isin(KNOCKOUT_COMPETITIONS)
-        | filtered["round_normalized"].str.contains(
-            "quarter|semi|final", regex=True, na=False
+        | filtered["round_normalized"].str.fullmatch(
+            r"(?:quarter[- ]?finals?|semi[- ]?finals?|finals?|1/4[- ]finals?|1/2[- ]finals?)", na=False
         )
     )
     return filtered.loc[is_allowed & is_post_round_of_16].drop(
@@ -161,12 +186,22 @@ def _aggregate_appearances(appearances: pd.DataFrame) -> pd.DataFrame:
     appearances["date"] = pd.to_datetime(appearances["date"], errors="coerce")
     numeric = ["minutes_played", "goals", "assists", "yellow_cards", "red_cards"]
     for column in numeric:
-        appearances[column] = pd.to_numeric(
-            appearances.get(column, 0), errors="coerce"
-        ).fillna(0)
+        values = pd.to_numeric(
+            appearances.get(column, pd.Series(float("nan"), index=appearances.index)), errors="coerce"
+        )
+        appearances[column] = values.where(np.isfinite(values) & values.ge(0))
     appearances["season"] = _season(appearances["date"])
     appearances = appearances.dropna(subset=["player_id", "season"])
-    grouped = appearances.groupby(["player_id", "season"], as_index=False)[numeric].sum()
+    groups = appearances.groupby(["player_id", "season"])
+    grouped = groups[numeric].sum(min_count=1)
+    # A partial sum is not a complete season total: preserve missing observations.
+    counts = groups[numeric].count()
+    grouped = grouped.where(counts.eq(groups.size(), axis=0)).reset_index()
+    season_counts = groups.size().rename("season_appearances").reset_index()
+    grouped = grouped.merge(season_counts, on=["player_id", "season"])
+    grouped = grouped.sort_values(["player_id", "season"])
+    grouped["appearances_at_cutoff"] = grouped.groupby("player_id")["season_appearances"].cumsum()
+    grouped["feature_cutoff_date"] = _season_end(grouped["season"])
     appearance_counts = (
         appearances.groupby("player_id").size().rename("total_filtered_appearances")
     )
@@ -185,13 +220,17 @@ def _historical_values(values: pd.DataFrame, seasons: pd.DataFrame) -> pd.DataFr
     _require_columns(
         values, "player_valuations", ("player_id", "date", "market_value_in_eur")
     )
-    values = values.copy()
+    values = values[["player_id", "date", "market_value_in_eur"]].copy()
     values["player_id"] = _clean_id(values["player_id"])
     values["date"] = pd.to_datetime(values["date"], errors="coerce")
     values["market_value_in_eur"] = pd.to_numeric(
         values["market_value_in_eur"], errors="coerce"
     )
     values = values.dropna(subset=["player_id", "date", "market_value_in_eur"])
+    values = values[np.isfinite(values["market_value_in_eur"]) & values["market_value_in_eur"].ge(0)]
+    values = values.drop_duplicates()
+    if values.duplicated(["player_id", "date"]).any():
+        raise ValueError("Conflicting valuations for the same player/date")
     values = values.sort_values(["date", "player_id"])
     requested = seasons[["player_id", "season"]].drop_duplicates().copy()
     requested["season_end"] = _season_end(requested["season"])
@@ -203,10 +242,40 @@ def _historical_values(values: pd.DataFrame, seasons: pd.DataFrame) -> pd.DataFr
         right_on="date",
         by="player_id",
         direction="backward",
-    ).drop(columns=["season_end", "date"])
-    return aligned.rename(
-        columns={"market_value_in_eur": "historical_market_value_in_eur"}
-    )
+    ).drop(columns=["season_end"])
+    return aligned.rename(columns={"market_value_in_eur": "historical_market_value_in_eur",
+                                   "date": "historical_valuation_date"})
+
+
+def build_training_dataset(cleaned: pd.DataFrame, values: pd.DataFrame,
+                           minimum_appearances: int = 20) -> pd.DataFrame:
+    """First observed value after season end (at most 365 days), no future eligibility."""
+    target = VALUATION_TARGET
+    columns = ["player_id", "season", *VALUATION_FEATURES,
+               "feature_cutoff_date", "valuation_date", target, "currency"]
+    left = cleaned.loc[cleaned["appearances_at_cutoff"] >= minimum_appearances,
+                       [c for c in columns if c not in ["valuation_date", target, "currency"]]].copy()
+    if left.empty:
+        return pd.DataFrame(columns=columns)
+    right = values[["player_id", "date", "market_value_in_eur"]].copy()
+    right["player_id"] = _clean_id(right["player_id"])
+    right["date"] = pd.to_datetime(right["date"], errors="coerce")
+    right["market_value_in_eur"] = pd.to_numeric(right["market_value_in_eur"], errors="coerce")
+    right = right.dropna().drop_duplicates()
+    right = right[np.isfinite(right["market_value_in_eur"]) & right["market_value_in_eur"].ge(0)]
+    if right.duplicated(["player_id", "date"]).any():
+        raise ValueError("Conflicting valuations for the same player/date")
+    training = pd.merge_asof(
+        left.sort_values(["feature_cutoff_date", "player_id"]),
+        right.sort_values(["date", "player_id"]),
+        left_on="feature_cutoff_date", right_on="date", by="player_id",
+        direction="forward", allow_exact_matches=False, tolerance=pd.Timedelta(days=365),
+    ).rename(columns={"date": "valuation_date", "market_value_in_eur": target})
+    training = training.dropna(subset=["valuation_date", target])
+    training["currency"] = CURRENCY
+    # In case one valuation matches adjacent annual snapshots, keep the newest features.
+    return training.sort_values("feature_cutoff_date").drop_duplicates(
+        ["player_id", "valuation_date"], keep="last")[columns].reset_index(drop=True)
 
 
 def build_dataset(
@@ -216,6 +285,8 @@ def build_dataset(
     minimum_appearances: int = 20,
 ) -> pd.DataFrame:
     """Build the filtered player-season dataset and return it."""
+    if minimum_appearances < 1:
+        raise ValueError("minimum_appearances must be positive")
     players = _clean_players(read_table(raw_dir, "players"))
     filtered_appearances = _filter_appearances(
         read_table(raw_dir, "appearances"), read_table(raw_dir, "games")
@@ -230,7 +301,8 @@ def build_dataset(
     eligible_ids = performance.loc[
         performance["total_filtered_appearances"] >= minimum_appearances, "player_id"
     ].unique()
-    values = _historical_values(read_table(raw_dir, "player_valuations"), performance)
+    raw_values = read_table(raw_dir, "player_valuations")
+    values = _historical_values(raw_values, performance)
     result = performance.merge(
         players, on="player_id", how="left", validate="many_to_one"
     )
@@ -240,15 +312,33 @@ def build_dataset(
     result["season_start_year"] = pd.to_numeric(
         result["season"].str[:4], errors="coerce"
     ).astype("Int64")
+    birthdays = pd.to_datetime(result["date_of_birth"], errors="coerce")
+    # Whole years on July 1, not simply year subtraction.
     result["age_at_season_start"] = (
-        result["season_start_year"]
-        - pd.to_datetime(result["date_of_birth"], errors="coerce").dt.year
+        result["season_start_year"] - birthdays.dt.year
+        - ((birthdays.dt.month > 7) | ((birthdays.dt.month == 7) & (birthdays.dt.day > 1))).astype(int)
     ).astype("Int64")
+    result["age_at_season_start"] = result["age_at_season_start"].where(result["age_at_season_start"].ge(0))
     result = result.sort_values(["season_start_year", "player_id"]).reset_index(drop=True)
     result.to_csv(processed_dir / "player_season.csv", index=False)
     cleaned = result[result["player_id"].isin(eligible_ids)].copy()
     output.parent.mkdir(parents=True, exist_ok=True)
     cleaned.to_csv(output, index=False)
+    training = build_training_dataset(cleaned, raw_values, minimum_appearances)
+    training.to_csv(processed_dir / "valuation_training.csv", index=False)
+    report = {
+        "source": "https://github.com/dcaribou/transfermarkt-datasets",
+        "allowed_competitions": sorted(ALLOWED_COMPETITIONS),
+        "international_rounds": "quarter-finals, semi-finals, final only",
+        "minimum_appearances": minimum_appearances,
+        "filtered_appearance_rows": len(filtered_appearances),
+        "cleaned_player_seasons": len(cleaned), "training_rows": len(training),
+        "training_eligible_snapshots": int(cleaned["appearances_at_cutoff"].ge(minimum_appearances).sum()),
+        "missing_cleaned_values": {k: int(v) for k, v in cleaned.isna().sum().items()},
+        "training_target": "first valuation strictly after season end, within 365 days",
+        "missing_stats": "preserved as null, never inferred as zero",
+    }
+    (processed_dir / "pipeline_report.json").write_text(json.dumps(report, indent=2) + "\n")
     return cleaned
 
 

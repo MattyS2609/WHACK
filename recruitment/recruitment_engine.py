@@ -134,7 +134,8 @@ def _to_recommendation(player: dict, requirements: dict) -> dict:
 
 def _stats(player: dict) -> dict:
     """Raw season figures behind the scores. League is included only when the dataset has it."""
-    stats = {name: int(player[COL[name]]) for name in ("minutes_played", "goals", "assists")}
+    stats = {name: int(player[COL[name]]) if pd.notna(player[COL[name]]) else None
+             for name in ("minutes_played", "goals", "assists")}
     if COL["league"] and pd.notna(player.get(COL["league"])):
         stats = {"league": str(player[COL["league"]]), **stats}
     return stats

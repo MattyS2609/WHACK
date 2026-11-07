@@ -36,6 +36,15 @@ def current_players(players: pd.DataFrame) -> pd.DataFrame:
     """
     col = config.COLUMNS
     season = col["season"]
+    required = [col[name] for name in config.REQUIRED_COLUMNS] + [col["goals"], col["assists"], col["market_value"]]
+    missing = sorted(set(required) - set(players.columns))
+    if missing:
+        raise ValueError(f"Missing cleaned player columns: {', '.join(missing)}")
+    players = players.copy()
+    for name in ["age", "season", "minutes_played", "goals", "assists", "market_value"]:
+        field = col[name]
+        values = pd.to_numeric(players[field], errors="coerce")
+        players[field] = values.where(values.ge(0) & values.lt(float("inf")))
     usable = players.dropna(subset=[col[name] for name in config.REQUIRED_COLUMNS])
     latest = usable.sort_values(season).drop_duplicates(col["player_id"], keep="last")
     if latest.empty:

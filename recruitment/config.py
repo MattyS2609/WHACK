@@ -5,28 +5,16 @@ If their columns change, update COLUMNS here rather than editing names throughou
 """
 
 from pathlib import Path
+from data.contracts import PLAYER_COLUMNS, CLEANED_PLAYERS_PATH
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Real dataset from Developer 1, and a small made-up dataset to build against meanwhile.
-PLAYERS_CSV = REPO_ROOT / "data" / "cleaned_players.csv"
+PLAYERS_CSV = CLEANED_PLAYERS_PATH
 FIXTURE_CSV = Path(__file__).resolve().parent / "tests" / "fixtures" / "sample_players.csv"
 
 # Logical name -> column name in Developer 1's CSV. None = column not available.
-COLUMNS = {
-    "player_id": "player_id",
-    "name": "name",
-    "age": "age_at_season_start",
-    "position": "sub_position",           # specific, e.g. "Defensive Midfield"; used for matching
-    "broad_position": "position",         # e.g. "Midfield"; passed to Developer 2's model
-    "club": "current_club_name",
-    "league": None,                       # not in Developer 1's dataset yet
-    "season": "season_start_year",        # numeric, used to pick each player's latest season
-    "minutes_played": "minutes_played",
-    "goals": "goals",
-    "assists": "assists",
-    "market_value": "market_value_in_eur",  # current Transfermarkt valuation (not a transfer fee)
-}
+COLUMNS = PLAYER_COLUMNS.copy()
 
 # Rows missing any of these are skipped, since filtering and scoring can't use them.
 REQUIRED_COLUMNS = ["player_id", "name", "age", "position", "club", "season", "minutes_played"]

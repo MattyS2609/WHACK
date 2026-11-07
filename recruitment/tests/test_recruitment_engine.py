@@ -190,8 +190,7 @@ def test_valuation_model_gets_its_expected_inputs(players, monkeypatch):
     monkeypatch.setattr("recruitment.valuation._predict", fake_model)
     recommend_players(DM_REQUEST, players=players)
 
-    lee = next(c for c in calls if c["club"] == "Southport United" and c["age"] == 21)
+    lee = next(c for c in calls if c["age_at_season_start"] == 21)
     assert lee == {
-        "age": 21, "minutes_played": 2600, "goals": 2, "assists": 3,
-        "position": "Midfield", "league": None, "club": "Southport United",
+        "age_at_season_start": 21, "minutes_played": 2600, "goals": 2, "assists": 3,
     }

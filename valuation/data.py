@@ -8,6 +8,14 @@ FEATURES = list(NUMERIC_FEATURES + CATEGORICAL_FEATURES)
 
 
 def feature_frame(frame):
+    # Backward-compatible public input alias; CSV training uses canonical names.
+    if "age" in frame and "age_at_season_start" not in frame:
+        frame = frame.rename(columns={"age": "age_at_season_start"})
+    elif "age" in frame and "age_at_season_start" in frame:
+        old = pd.to_numeric(frame["age"], errors="raise")
+        new = pd.to_numeric(frame["age_at_season_start"], errors="raise")
+        if not (old.eq(new) | (old.isna() & new.isna())).all():
+            raise ValueError("Conflicting age and age_at_season_start values")
     missing = sorted(set(FEATURES) - set(frame.columns))
     if missing:
         raise ValueError(f"Missing feature columns: {', '.join(missing)}")
@@ -47,7 +55,7 @@ def load_data(path):
         raise ValueError("Duplicate player/date observations; resolve these upstream")
     target = pd.to_numeric(frame[TARGET_COLUMN], errors="raise").astype(float)
     if not np.isfinite(target).all() or (target < 0).any():
-        raise ValueError("market_value must contain finite non-negative targets")
+        raise ValueError(f"{TARGET_COLUMN} must contain finite non-negative targets")
     frame[TARGET_COLUMN] = target
     frame[FEATURES] = feature_frame(frame)
     return frame.sort_values(TIME_COLUMN).reset_index(drop=True)

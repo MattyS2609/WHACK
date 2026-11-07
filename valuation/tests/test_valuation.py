@@ -28,8 +28,8 @@ def synthetic_frame():
                 "player_id": str(player if month < 9 else player + 2),
                 "valuation_date": f"2024-{month:02d}-20",
                 "feature_cutoff_date": f"2024-{month:02d}-01",
-                "currency": "EUR", "market_value": 100000 + player * 20000 + month * 1000,
-                "age": 20 + player, "minutes_played": month * 90,
+                "currency": "EUR", "next_market_value_in_eur": 100000 + player * 20000 + month * 1000,
+                "age_at_season_start": 20 + player, "minutes_played": month * 90,
                 "goals": player, "assists": None if player == 0 else player,
                 "position": "Midfielder", "league": "Synthetic", "club": f"Club {player}",
             })
@@ -52,8 +52,8 @@ class ValuationTests(unittest.TestCase):
 
     def test_invalid_data_is_rejected(self):
         for column, value in [("feature_cutoff_date", "2030-01-01"),
-                              ("currency", "GBP"), ("market_value", -1),
-                              ("age", float("inf")), ("player_id", None)]:
+                              ("currency", "GBP"), ("next_market_value_in_eur", -1),
+                              ("age_at_season_start", float("inf")), ("player_id", None)]:
             with self.subTest(column=column):
                 frame = synthetic_frame()
                 frame[column] = frame[column].astype(object)
@@ -79,7 +79,7 @@ class ValuationTests(unittest.TestCase):
         self.assertIsNotNone(report["test_unseen_players"])
         self.assertEqual(report, json.loads(model.with_suffix(".evaluation.json").read_text()))
         artifact = joblib.load(model)
-        self.assertNotIn("market_value", artifact["features"])
+        self.assertNotIn("next_market_value_in_eur", artifact["features"])
         # Training-only numeric median verifies that later windows did not fit the imputer.
         numeric = artifact["pipeline"].named_steps["preprocessing"].named_transformers_["numeric"]
         self.assertEqual(numeric.statistics_[1], 315)
@@ -87,12 +87,12 @@ class ValuationTests(unittest.TestCase):
         player.update(club="Unseen Club", assists=None)
         with patch.dict(os.environ, {"VALUATION_MODEL_PATH": str(model)}):
             result = predict_player_value(player)
-            player["market_value"] = 999999999999
+            player["next_market_value_in_eur"] = 999999999999
             self.assertEqual(result, predict_player_value(player))
             self.assertGreaterEqual(result["predicted_value"], 0)
             self.assertEqual(result["currency"], "EUR")
-            del player["age"]
-            with self.assertRaisesRegex(ValueError, "age"):
+            del player["age_at_season_start"]
+            with self.assertRaisesRegex(ValueError, "age_at_season_start"):
                 predict_player_value(player)
 
     def test_random_data_learns_and_cli_round_trip(self):
@@ -127,7 +127,7 @@ class ValuationTests(unittest.TestCase):
         from valuation.data import FEATURES
         for column in FEATURES:
             frame[column] = np.nan
-        frame["market_value"] = 0
+        frame["next_market_value_in_eur"] = 0
         frame.to_csv(self.csv, index=False)
         model = self.root / "TEST_ONLY_empty_features.joblib"
         report = train_model(self.csv, model)
@@ -147,7 +147,7 @@ class ValuationTests(unittest.TestCase):
     def test_missing_artifact(self):
         with patch.dict(os.environ, {"VALUATION_MODEL_PATH": str(self.root / "missing.joblib")}):
             with self.assertRaises(FileNotFoundError):
-                predict_player_value({"age": 22})
+                predict_player_value({"age_at_season_start": 22})
 
 
 if __name__ == "__main__":

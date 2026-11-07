@@ -18,16 +18,7 @@ try:
 except ImportError:
     _predict = None
 
-# Developer 2's model input key -> logical column name in config.COLUMNS.
-MODEL_INPUTS = {
-    "age": "age",
-    "minutes_played": "minutes_played",
-    "goals": "goals",
-    "assists": "assists",
-    "position": "broad_position",
-    "league": "league",
-    "club": "club",
-}
+from data.contracts import VALUATION_FEATURES
 
 
 def predicted_value(player: dict) -> float:
@@ -46,8 +37,7 @@ def predicted_value(player: dict) -> float:
 
 def model_input(player: dict) -> dict:
     """Build Developer 2's model input from a dataset row. Missing values become None."""
-    return {key: _plain(player.get(config.COLUMNS[name])) if config.COLUMNS[name] else None
-            for key, name in MODEL_INPUTS.items()}
+    return {name: _plain(player.get(name)) for name in VALUATION_FEATURES}
 
 
 def _plain(value):

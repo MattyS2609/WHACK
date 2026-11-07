@@ -1,16 +1,17 @@
-"""Local data contract assumptions, documented in valuation/README.md."""
+"""Valuation uses the canonical pipeline contract in data/contracts.py."""
+from data.contracts import VALUATION_FEATURES, VALUATION_TARGET, VALUATION_TRAINING_PATH
 
 from pathlib import Path
 
 VALUATION_DIR = Path(__file__).resolve().parent
-DEFAULT_DATA_PATH = VALUATION_DIR.parent / "data" / "cleaned_players.csv"
+DEFAULT_DATA_PATH = VALUATION_TRAINING_PATH
 MODEL_PATH = VALUATION_DIR / "saved_model.joblib"
 
-TARGET_COLUMN = "market_value"
+TARGET_COLUMN = VALUATION_TARGET
 PLAYER_ID_COLUMN = "player_id"
 TIME_COLUMN = "valuation_date"
 CURRENCY = "EUR"
 
 # Explicit allowlist: IDs, dates, target values and transfer fees are not features.
-NUMERIC_FEATURES = ("age", "minutes_played", "goals", "assists")
-CATEGORICAL_FEATURES = ("position", "league", "club")
+NUMERIC_FEATURES = VALUATION_FEATURES
+CATEGORICAL_FEATURES = ()  # Current profile categories are not historical snapshots.
