@@ -1,13 +1,13 @@
-export type Position = "CM" | "CB" | "ST" | "LW" | "RB";
+export type Position = string;
 
 export type PlayerStats = {
-  appearances: number;
-  goals: number;
-  assists: number;
-  progressivePasses: number;
-  duelsWon: number;
-  xG: number;
+  minutes_played: number | null;
+  goals: number | null;
+  assists: number | null;
 };
+
+export type Forecast = { seasons_ahead: number; median: number; low: number; high: number };
+export type Destination = { club: string; window: number; compatibility: number; reason: string };
 
 export type Player = {
   id: string;
@@ -18,13 +18,15 @@ export type Player = {
   club: string;
   league: string;
   value: number;
+  predictedValue: number;
+  errorBand: { lower: number; upper: number };
   score: number;
-  trend: "up" | "steady";
-  accent: string;
   stats: PlayerStats;
+  history: { date: string; value: number }[];
+  forecasts: Forecast[];
+  destinations: Destination[];
   strengths: string[];
   weaknesses: string[];
-  risks: string[];
 };
 
 export type RecruitmentRequest = {
@@ -35,50 +37,90 @@ export type RecruitmentRequest = {
   attributes: string[];
 };
 
-export const clubs = [
-  { name: "Arsenal", short: "ARS", color: "#e34a4a", weakness: "Centre midfield" },
-  { name: "Brentford", short: "BRE", color: "#ef8354", weakness: "Right back" },
-  { name: "Brighton", short: "BHA", color: "#4b8fd7", weakness: "Striker" },
-  { name: "Crystal Palace", short: "CRY", color: "#5b72b5", weakness: "Centre back" }
+export type ResearchResult = {
+  id: string;
+  question: string;
+  baseline_mae: number;
+  challenger_mae: number;
+  improvement_eur: number;
+  ci_95: [number, number];
+  seasons_won: string;
+  p_adjusted: number;
+  verdict: "real" | "lucky" | "inconclusive";
+  explanation: string;
+};
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const MOCK = process.env.NEXT_PUBLIC_MOCK_MODE !== "false";
+
+const mockPlayers: Player[] = [
+  {
+    id: "1", name: "Arthur Vermeeren", initials: "AV", position: "Central Midfield", age: 19, club: "Atlético Madrid", league: "La Liga",
+    value: 28500000, predictedValue: 30100000, errorBand: { lower: 22000000, upper: 38000000 }, score: 92,
+    stats: { minutes_played: 2410, goals: 4, assists: 7 }, history: [{ date: "2022-08-01", value: 7000000 }, { date: "2023-08-01", value: 28500000 }],
+    forecasts: [{ seasons_ahead: 1, median: 36000000, low: 25000000, high: 49000000 }, { seasons_ahead: 2, median: 42000000, low: 26000000, high: 61000000 }, { seasons_ahead: 3, median: 45000000, low: 24000000, high: 72000000 }],
+    destinations: [{ club: "Arsenal", window: 0, compatibility: 88, reason: "Fits the central midfield need and estimated budget." }, { club: "Brighton", window: 1, compatibility: 81, reason: "Strong development fit at the next window." }],
+    strengths: ["Young age profile", "Strong measured output"], weaknesses: ["Forecast uncertainty is material"],
+  },
+  {
+    id: "2", name: "Morten Frendrup", initials: "MF", position: "Defensive Midfield", age: 23, club: "Genoa", league: "Serie A",
+    value: 19500000, predictedValue: 21000000, errorBand: { lower: 15000000, upper: 28000000 }, score: 87,
+    stats: { minutes_played: 2760, goals: 3, assists: 5 }, history: [{ date: "2023-08-01", value: 12000000 }, { date: "2024-08-01", value: 19500000 }],
+    forecasts: [{ seasons_ahead: 1, median: 23000000, low: 16000000, high: 33000000 }, { seasons_ahead: 2, median: 25000000, low: 15000000, high: 39000000 }, { seasons_ahead: 3, median: 26000000, low: 13000000, high: 44000000 }],
+    destinations: [{ club: "Brentford", window: 0, compatibility: 84, reason: "Affordable defensive midfield target." }],
+    strengths: ["High minutes sample", "Defensive midfield fit"], weaknesses: ["Limited historical valuations"],
+  },
 ];
 
-export const players: Player[] = [
-  {
-    id: "p1", name: "Arthur Vermeeren", initials: "AV", position: "CM", age: 19, club: "Atlético Madrid", league: "La Liga", value: 28500000, score: 92, trend: "up", accent: "#d7f0e2",
-    stats: { appearances: 31, goals: 4, assists: 7, progressivePasses: 9.8, duelsWon: 62, xG: 3.2 },
-    strengths: ["Progressive passing", "Scanning & awareness", "Press resistance"], weaknesses: ["Aerial duels", "Final-third output"], risks: ["Adaptation to Premier League tempo"]
-  },
-  {
-    id: "p2", name: "Morten Frendrup", initials: "MF", position: "CM", age: 23, club: "Genoa", league: "Serie A", value: 19500000, score: 87, trend: "up", accent: "#e1e6fb",
-    stats: { appearances: 34, goals: 3, assists: 5, progressivePasses: 7.4, duelsWon: 68, xG: 2.8 },
-    strengths: ["Ball winning", "Counter-pressing", "Engine"], weaknesses: ["Long-range passing", "Creative volume"], risks: ["Limited Champions League experience"]
-  },
-  {
-    id: "p3", name: "João Neves", initials: "JN", position: "CM", age: 20, club: "Paris Saint-Germain", league: "Ligue 1", value: 52000000, score: 85, trend: "steady", accent: "#fae7bc",
-    stats: { appearances: 30, goals: 5, assists: 8, progressivePasses: 10.1, duelsWon: 65, xG: 4.1 },
-    strengths: ["Technical security", "Defensive IQ", "Composure"], weaknesses: ["Physical ceiling", "Price premium"], risks: ["High acquisition cost"]
-  },
-  {
-    id: "p4", name: "Lucas Bergvall", initials: "LB", position: "CM", age: 18, club: "Tottenham Hotspur", league: "Premier League", value: 18000000, score: 82, trend: "up", accent: "#f2dccf",
-    stats: { appearances: 26, goals: 6, assists: 6, progressivePasses: 8.6, duelsWon: 54, xG: 4.8 },
-    strengths: ["Carrying", "Chance creation", "Age profile"], weaknesses: ["Defensive positioning", "Consistency"], risks: ["Development timeline"]
-  },
-  {
-    id: "p5", name: "Khephren Thuram", initials: "KT", position: "CM", age: 23, club: "Juventus", league: "Serie A", value: 32000000, score: 79, trend: "steady", accent: "#eadcf7",
-    stats: { appearances: 29, goals: 6, assists: 4, progressivePasses: 8.1, duelsWon: 71, xG: 5.3 },
-    strengths: ["Ball carrying", "Physicality", "Transition play"], weaknesses: ["Decision speed", "Tactical discipline"], risks: ["Role fit needs validation"]
-  }
-];
+export const clubs = ["Arsenal", "Brentford", "Brighton", "Crystal Palace"];
 
-export async function fetchRecommendations(request: RecruitmentRequest): Promise<Player[]> {
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  return players.filter((player) => player.position === request.position && player.age <= request.maxAge && player.value <= request.budget).sort((a, b) => b.score - a.score);
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
+  if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail || `Request failed (${response.status})`);
+  return response.json() as Promise<T>;
 }
 
-export async function generateScoutingReport(player: Player, request: RecruitmentRequest): Promise<string> {
-  await new Promise((resolve) => setTimeout(resolve, 700));
-  const statLine = `${player.stats.appearances} appearances, ${player.stats.goals} goals, ${player.stats.assists} assists, ${player.stats.progressivePasses} progressive passes per 90 and ${player.stats.duelsWon}% duels won`;
-  return `${player.name} profiles as a ${player.position} who fits ${request.club}'s need for a high-impact ${request.position}. The recommendation is grounded in a ${player.score}/100 suitability score and this season's measured output: ${statLine}. Their estimated market value is ${formatMoney(player.value)}, which sits ${player.value <= request.budget ? "within" : "above"} the stated ${formatMoney(request.budget)} budget.\n\nThe clearest strengths are ${player.strengths.join(", ").toLowerCase()}. The main limitations to validate are ${player.weaknesses.join(", ").toLowerCase()}. Recruitment risk centres on ${player.risks.join(" and ").toLowerCase()}. At this price and age, the player could represent good value if the club is comfortable with those trade-offs and the role-specific fit is confirmed in live scouting.`;
+function toPlayer(raw: any): Player {
+  return {
+    id: String(raw.player_id ?? raw.id), name: raw.name, initials: raw.name.split(/\s+/).map((part: string) => part[0]).join("").slice(0, 2).toUpperCase(),
+    position: raw.position ?? "Unknown", age: Number(raw.age ?? 0), club: raw.club ?? "Unknown", league: raw.league ?? "Unknown",
+    value: Number(raw.market_value ?? raw.value ?? 0), predictedValue: Number(raw.predicted_value ?? raw.market_value ?? 0),
+    errorBand: raw.historical_error_band ?? { lower: Number(raw.market_value ?? 0), upper: Number(raw.market_value ?? 0) },
+    score: Number(raw.suitability_score ?? raw.score ?? 0), stats: raw.stats ?? { minutes_played: null, goals: null, assists: null },
+    history: raw.valuation_history ?? [], forecasts: raw.forecasts ?? [], destinations: raw.destinations ?? [],
+    strengths: raw.strengths ?? [], weaknesses: raw.weaknesses ?? [],
+  };
+}
+
+export async function searchPlayers(search = ""): Promise<Player[]> {
+  if (MOCK) return mockPlayers.filter((player) => player.name.toLowerCase().includes(search.toLowerCase()));
+  return (await request<any[]>(`/players?search=${encodeURIComponent(search)}`)).map(toPlayer);
+}
+
+export async function getPlayer(id: string): Promise<Player> {
+  if (MOCK) return mockPlayers.find((player) => player.id === id) ?? mockPlayers[0];
+  return toPlayer(await request(`/players/${encodeURIComponent(id)}`));
+}
+
+export async function fetchRecommendations(input: RecruitmentRequest): Promise<Player[]> {
+  if (MOCK) return mockPlayers.filter((player) => player.position === input.position && player.age <= input.maxAge && player.value <= input.budget);
+  const body = await request<any>("/recommendations", { method: "POST", body: JSON.stringify({ club: input.club, position: input.position, budget: input.budget, max_age: input.maxAge, preferred_attributes: input.attributes }) });
+  return (body.recommendations ?? []).map(toPlayer);
+}
+
+export async function analyseCustomPlayer(input: Record<string, unknown>): Promise<Player> {
+  if (MOCK) return { ...mockPlayers[0], id: "custom", name: String(input.name || "Custom player"), age: Number(input.age || 21) };
+  return toPlayer(await request("/custom-player/analyse", { method: "POST", body: JSON.stringify(input) }));
+}
+
+export async function fetchResearch(): Promise<ResearchResult[]> {
+  if (MOCK) return [{ id: "H3", question: "Is XGBoost more accurate than Random Forest?", baseline_mae: 2100000, challenger_mae: 1950000, improvement_eur: 150000, ci_95: [-40000, 330000], seasons_won: "2/3", p_adjusted: 0.16, verdict: "lucky", explanation: "Better on average, but the confidence interval crosses zero after correction." }];
+  return request("/research/report").then((body: any) => body.results ?? body);
+}
+
+export async function generateScoutingReport(player: Player, input: RecruitmentRequest): Promise<string> {
+  if (MOCK) return `${player.name} is a ${player.position} option for ${input.club}. Measured output: ${player.stats.minutes_played ?? "unknown"} minutes, ${player.stats.goals ?? "unknown"} goals and ${player.stats.assists ?? "unknown"} assists. Opinion: the profile merits further role-fit scouting.`;
+  return request<{ text: string }>("/assistant/scouting-report", { method: "POST", body: JSON.stringify({ player, club: input.club }) }).then((result) => result.text);
 }
 
 export function formatMoney(value: number): string {
