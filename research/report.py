@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 
 from research import config
+from research.findings import error_findings
 from research.hypotheses import describe
 from research.statistics import money
 
@@ -67,6 +68,7 @@ def build_report(results: list[dict], experiments: list[dict], data_info: dict) 
             "breakdowns": best["breakdowns"],
             "feature_importance": best["feature_importance"],
         },
+        "error_findings": error_findings(best),
         "limitations": LIMITATIONS,
     }
 
@@ -145,6 +147,11 @@ def render_markdown(report: dict) -> str:
                       "| --- | --- |"]
             lines += [f"| {item['feature']} | {money(item['mae_increase_eur'])} |" for item in best["feature_importance"]]
             lines.append("")
+    findings = report.get("error_findings") or []
+    if findings:
+        lines += ["## Systematic errors", "",
+                  "Where the best model's walk-forward errors concentrate (groups under 100 predictions are skipped).", ""]
+        lines += [f"- {item['text']}" for item in findings] + [""]
     lines += ["## Limitations", ""] + [f"- {item}" for item in report["limitations"]] + [""]
     return "\n".join(lines)
 

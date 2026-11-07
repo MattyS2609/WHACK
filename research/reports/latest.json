@@ -1,6 +1,5 @@
 {
-  "generated_at": "2026-11-07T22:58:51+00:00",
-  "generated_at": "2026-11-07T22:56:12+00:00",
+  "generated_at": "2026-11-07T23:14:45+00:00",
   "question": "How accurately can historical player performance and market-value trajectories predict current and future football player valuations?",
   "data": {
     "source": "in-memory data",
@@ -1631,6 +1630,56 @@
       }
     ]
   },
+  "error_findings": [
+    {
+      "dimension": "value_range",
+      "group": "20m+",
+      "kind": "highest_error",
+      "rows": 1440,
+      "value_eur": 4923611.111111111,
+      "text": "Errors are largest for value range 20m+: MAE \u20ac4.92m against \u20ac1.54m across all value ranges (1,440 predictions)."
+    },
+    {
+      "dimension": "value_range",
+      "group": "20m+",
+      "kind": "undervalued",
+      "rows": 1440,
+      "value_eur": -780555.5555555555,
+      "text": "The best model undervalued value range 20m+ by \u20ac781k on average (1,440 predictions)."
+    },
+    {
+      "dimension": "age_band",
+      "group": "up to 21",
+      "kind": "highest_error",
+      "rows": 1502,
+      "value_eur": 2499167.776298269,
+      "text": "Errors are largest for age band up to 21: MAE \u20ac2.50m against \u20ac1.54m across all age bands (1,502 predictions)."
+    },
+    {
+      "dimension": "age_band",
+      "group": "up to 21",
+      "kind": "undervalued",
+      "rows": 1502,
+      "value_eur": -1283122.5033288947,
+      "text": "The best model undervalued age band up to 21 by \u20ac1.28m on average (1,502 predictions)."
+    },
+    {
+      "dimension": "league",
+      "group": "GB1",
+      "kind": "highest_error",
+      "rows": 1779,
+      "value_eur": 2585328.836424958,
+      "text": "Errors are largest for league GB1: MAE \u20ac2.59m against \u20ac1.54m across all leagues (1,779 predictions)."
+    },
+    {
+      "dimension": "league",
+      "group": "ES1",
+      "kind": "overvalued",
+      "rows": 1776,
+      "value_eur": 531601.9144144144,
+      "text": "The best model overvalued league ES1 by \u20ac532k on average (1,776 predictions)."
+    }
+  ],
   "limitations": [
     "The target is the next recorded Transfermarkt valuation within 365 days of a season's cutoff: a crowd-sourced estimate, not a transfer fee.",
     "Leagues are those produced by the data pipeline (GB1, ES1, L1, FR1, NL1, PO1); Serie A is not included.",

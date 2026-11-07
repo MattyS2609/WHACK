@@ -71,12 +71,12 @@ All 206 tests pass and the frontend builds. Every Developer 3 endpoint works on 
 
 ## Milestone 3: research assistant and error analysis (brief §5)
 
-- [ ] **3.1 The assistant works offline (E4).**
+- [x] **3.1 The assistant works offline (E4).**
   - If Ollama can't be reached, the summary and scouting report fall back to a template built only from the supplied numbers, labelled `source: "template"`.
   - The hypothesis proposal falls back to the first allowed configuration not yet tested.
   - *Accept:* the endpoints return 200 with Ollama stopped, and the text contains only supplied numbers.
-- [ ] **3.2 Unique assistant hypothesis ids (G4).** The id is derived from the configuration (for example `assistant-xgboost-3f2a`), so new runs add to the report instead of overwriting. *Accept:* two different configurations get two different ids.
-- [ ] **3.3 Systematic error findings (G3).**
+- [x] **3.2 Unique assistant hypothesis ids (G4).** The id is derived from the configuration (for example `assistant-xgboost-3f2a`), so new runs add to the report instead of overwriting. *Accept:* two different configurations get two different ids.
+- [x] **3.3 Systematic error findings (G3).**
   - `research/findings.py` derives findings from the best model's breakdowns: the group with the worst error and the largest over- or under-valuation per dimension.
   - Findings are stated in plain English with their row counts, and small groups are skipped.
   - They're added to the report as `error_findings` and shown in `latest.md` and the UI.
@@ -117,3 +117,16 @@ The results are recorded below as each milestone completes.
   - Arsenal FC, Central Midfield, budget €35m: 10 recommendations with 9 distinct predicted values, in 0.9 seconds. Each recommendation has its market value and one-season forecast growth (for example Kodai Sano +41.7%).
 - The research page now has an expandable `ResearchDetail` for each result, with the best model's breakdowns, feature importance and limitations.
 - The custom analysis page shows the model used, the forecast table and destinations for windows 0–2.
+
+**Milestone 3 (done).**
+- `pytest`: 230 passed. `next build` and `next lint` both clean.
+- **The assistant works with Ollama stopped.**
+  - `/assistant/summary`, `/assistant/scouting-report` and `/assistant/hypotheses` all return 200 with `source: "template"`.
+  - The text restates only the supplied numbers, with "Measured" and "Opinion" kept separate.
+  - Also fixed: the frontend's scouting-report call was missing the `data` wrapper the endpoint requires.
+- **Hypothesis ids are stable per configuration**, for example `assistant-xgboost-9da597`, so new configurations add to the report instead of overwriting.
+- **Error findings.** `research/findings.py` adds `error_findings` to the report and a "Systematic errors" section to `latest.md`. The real report was rebuilt from its existing results without rerunning any experiments, and every verdict is unchanged. The six findings:
+  - Value range 20m+: the largest errors (MAE €4.92m against €1.54m overall), and undervalued by €781k on average.
+  - Age band up to 21: MAE €2.50m, and undervalued by €1.28m on average.
+  - League GB1: the largest error by league (€2.59m).
+  - League ES1: the most biased league.

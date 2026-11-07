@@ -148,7 +148,7 @@ export async function summarizeResearch(data: unknown): Promise<string> {
 }
 
 export async function generateScoutingReport(player: Player, input: RecruitmentRequest): Promise<string> {
-  return request<{ text: string }>("/assistant/scouting-report", { method: "POST", body: JSON.stringify({ player, club: input.club }) }).then((result) => result.text);
+  return request<{ text: string }>("/assistant/scouting-report", { method: "POST", body: JSON.stringify({ data: { player, club: input.club } }) }).then((result) => result.text);
 }
 
 export function formatMoney(value: number): string {

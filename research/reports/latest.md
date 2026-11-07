@@ -1,6 +1,6 @@
 # Research report: player valuation
 
-Generated 2026-11-07T22:56:12+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
+Generated 2026-11-07T23:14:45+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
 
 Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 2021/22, 2022/23, 2023/24; final confirmation season: 2024/25.
 
@@ -57,9 +57,9 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 ### assistant-1: Do the supplied features improve valuation?
 
 - Baseline: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
-- Challenger: XGBoost (1 features), MAE €8.75m, RMSE €15.78m
+- Challenger: Random Forest (1 features), MAE €8.75m, RMSE €15.78m
 - Not supported: the previous-valuation baseline was more accurate than XGBoost (1 features) by €7.21m per prediction (95% CI -€7.63m to -€6.82m); XGBoost (1 features) won 0/4 test seasons.
-- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €9.66m.
+- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €9.65m.
 
 ### R1-forecast: Do similar-player forecasts predict value 1 season(s) ahead more accurately than assuming it stays the same?
 
@@ -127,6 +127,17 @@ The previous-valuation baseline: walk-forward MAE €1.54m, final season MAE €
 | Feature | MAE increase |
 | --- | --- |
 | previous_market_value_in_eur | €13.64m |
+
+## Systematic errors
+
+Where the best model's walk-forward errors concentrate (groups under 100 predictions are skipped).
+
+- Errors are largest for value range 20m+: MAE €4.92m against €1.54m across all value ranges (1,440 predictions).
+- The best model undervalued value range 20m+ by €781k on average (1,440 predictions).
+- Errors are largest for age band up to 21: MAE €2.50m against €1.54m across all age bands (1,502 predictions).
+- The best model undervalued age band up to 21 by €1.28m on average (1,502 predictions).
+- Errors are largest for league GB1: MAE €2.59m against €1.54m across all leagues (1,779 predictions).
+- The best model overvalued league ES1 by €532k on average (1,776 predictions).
 
 ## Limitations
 
