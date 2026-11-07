@@ -1,0 +1,145 @@
+# Recruitment engine: integration notes
+
+For developers (and their coding agents) whose work connects to `recruitment/`. Owner: Developer 3, branch `recruitment`.
+
+**Rules for agents working outside `recruitment/`:**
+- Don't edit files in `recruitment/`. If you need a change there, describe it to Developer 3.
+- Import only the public functions listed below; everything else is internal and may change.
+- Run from the repository root so `recruitment` and `valuation` import as packages.
+- Check `python -m pytest recruitment` still passes after integrating (needs `pandas`, `pytest`).
+
+## Status
+
+| Piece | Status |
+| --- | --- |
+| `recommend_players()`: filtering, scoring, ranking | Built and tested |
+| `strengths` / `weaknesses` in each recommendation | Empty lists until step 4 |
+| `analyse_club()`, `list_clubs()` | Not built yet (step 5); calling them raises `NotImplementedError` |
+| Real data and real valuation model | Not connected; falls back to sample data and market value (see below) |
+
+## Public interface
+
+```python
+from recruitment import recommend_players, analyse_club
+from recruitment.club_analysis import list_clubs
+from recruitment import config  # config.POSITIONS, config.WEIGHTS, config.PERFORMANCE_STATS, config.CURRENCY
+```
+
+### `recommend_players(requirements, players=None, top_n=10) -> dict`
+
+Input:
+
+| Field | Required | Type | Notes |
+| --- | --- | --- | --- |
+| `club` | Yes | str | Requesting club's name, exactly as in the dataset. Its own players are excluded. |
+| `position` | Yes | str | Must be one of `config.POSITIONS`, e.g. `"Defensive Midfield"` (not "Defensive Midfielder"). |
+| `budget` | Yes | number | EUR. Compared against each player's **predicted** value. |
+| `max_age` | No | int | Inclusive. Omit for no limit. |
+| `preferred_attributes` | No | list[str] | Only `config.PERFORMANCE_STATS` (`goals`, `assists`) are used; others come back in `ignored_attributes`. |
+| `weights` | No | dict | Any subset of `performance`, `tactical_fit`, `value_for_money`, `age_potential`. Merged with defaults, rescaled to sum to 1. |
+
+Output (all values are plain JSON-safe types):
+
+```json
+{
+  "club": "Northbridge FC",
+  "position": "Defensive Midfield",
+  "currency": "EUR",
+  "weights": {"performance": 0.35, "tactical_fit": 0.30, "value_for_money": 0.20, "age_potential": 0.15},
+  "ignored_attributes": [],
+  "recommendations": [
+    {
+      "player_id": 19,
+      "player_name": "Sam Template",
+      "age": 23,
+      "position": "Defensive Midfield",
+      "club": "Eastgate Athletic",
+      "predicted_value": 5000000,
+      "suitability_score": 69,
+      "score_breakdown": {"performance": 50, "tactical_fit": 90, "value_for_money": 60, "age_potential": 83},
+      "strengths": [],
+      "weaknesses": []
+    }
+  ]
+}
+```
+
+- `recommendations` is sorted by `suitability_score` (int, 0–100) descending; ties go to the cheaper player. It may be empty.
+- `score_breakdown` values are ints 0–100: percentiles against every player in that position, except `age_potential` (100 at age ≤21, falling to 0 at 33).
+- Raises `ValueError` with a readable message for a missing required field, unknown position, or invalid weights. Map it to HTTP 422.
+
+### `analyse_club(club)` and `list_clubs()` (planned, step 5)
+
+Planned output of `analyse_club("Arsenal")`; treat as a draft until built:
+
+```json
+{
+  "club": "Arsenal",
+  "positions": [
+    {"position": "Defensive Midfield", "players": 1, "average_age": 31.0,
+     "minutes_share": 0.42, "need_level": "high", "reasons": ["Only 1 player"]}
+  ],
+  "needs": ["Defensive Midfield"]
+}
+```
+
+`list_clubs()` will return a sorted `list[str]` of club names.
+
+## Developer 1: data
+
+`recruitment/` reads `data/cleaned_players.csv`. While that file is missing or empty it uses `recruitment/tests/fixtures/sample_players.csv` and prints a warning.
+
+Columns it needs (current assumed names; Developer 3 changes only `recruitment/config.py` `COLUMNS` to match yours):
+
+| Assumed name | Meaning |
+| --- | --- |
+| `player_id` | Stable integer ID, unique per player |
+| `name` | Display name |
+| `age` | Age at that row's date |
+| `position` | **Specific** position, Transfermarkt `sub_position` (e.g. `Defensive Midfield`, `Centre-Back`) |
+| `club` | Club name, consistent spelling across rows |
+| `league` | League name |
+| `season` | Time key used to pick each player's latest row (a season or a date both work) |
+| `minutes_played`, `goals`, `assists` | Numeric totals for that row |
+| `market_value` | Transfermarkt valuation in EUR (not a transfer fee) |
+
+Needs from you:
+- **Both position columns.** Recruitment needs the specific `sub_position`; Developer 2's model example uses the broad position (`Midfielder`). Please provide both, and confirm the exact labels so `config.POSITIONS` and Developer 4's form match.
+- **Your final column names and time column** (Developer 2 assumes `valuation_date`).
+- Multiple rows per player are fine; recruitment uses the latest one.
+
+## Developer 2: valuation
+
+Recruitment calls `valuation.prediction.predict_player_value(player)` once per candidate, after filtering by position, age and club, passing the **whole CSV row** as a dict. It reads only `result["predicted_value"]`.
+
+- Required keys your model uses (`age`, `minutes_played`, `goals`, `assists`, `position`, `league`, `club`) are present in each row under the same names.
+- If the function raises `FileNotFoundError` (no trained model), recruitment falls back to `market_value` with a warning. Any other exception is passed on.
+- Please keep the function name and the `predicted_value` return key stable.
+- **Position mismatch:** rows carry the specific position in `position`. If your model is trained on the broad position, agree a column name with Developer 1 (e.g. keep `position` broad and add `sub_position`), and tell Developer 3.
+- Performance: with real data a request may value hundreds of candidates one at a time. If that's slow, a batch function (DataFrame in, values out) would help.
+
+## Developer 4 and backend: API and frontend
+
+Suggested endpoint mapping:
+
+| Endpoint | Call |
+| --- | --- |
+| `POST /recommendations` | `recommend_players(body)` → return as-is; `ValueError` → 422 with the message |
+| `GET /clubs` | `list_clubs()` (step 5) |
+| `GET /clubs/{id}/needs` | `analyse_club(name)` (step 5). Recruitment identifies clubs by **name**, not ID. |
+| `GET /positions` (optional) | `config.POSITIONS`, to populate the form's position dropdown |
+
+Frontend notes:
+- Position dropdown must use the exact labels in `config.POSITIONS`.
+- Money is EUR everywhere. Format for display only; send raw numbers.
+- `score_breakdown` suits a four-bar chart; `weights` could drive sliders sent back as `weights`.
+- Show `ignored_attributes` (e.g. "Interceptions aren't available in this dataset").
+- `strengths`/`weaknesses` are empty until step 4; handle empty lists.
+- Recommendations don't yet include raw stats (minutes, goals, assists, league). If the shortlist, profile or LLM scouting report needs them, ask Developer 3 to add them, or fetch them via `GET /players/{id}`.
+- For LLM scouting reports, use only fields from this response or the player record. `tactical_fit` is measured from minutes played, not tactics; prompts should not describe it as tactical analysis.
+
+## Known limitations
+
+- Transfermarkt has no passing, defensive or tactical stats. "Tactical fit" = minutes played; "performance" = goals + assists per 90 (players under 900 minutes are treated as 900).
+- Performance favours attacking output, so it says little about goalkeepers and centre-backs.
+- Until real data and a trained model exist, results come from 24 made-up players and current market values.
