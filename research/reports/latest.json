@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-11-07T19:25:50+00:00",
+  "generated_at": "2026-11-07T21:37:42+00:00",
   "question": "How accurately can historical player performance and market-value trajectories predict current and future football player valuations?",
   "data": {
     "source": "valuation_training_enriched.csv",
@@ -344,10 +344,10 @@
       "challenger_mae": 1574061.66553822,
       "baseline_rmse": 3239326.1291256044,
       "challenger_rmse": 3090778.3873302913,
-      "improvement_eur": 59917.86294589419,
+      "improvement_eur": 59917.86294589416,
       "ci_95": [
-        43083.140626485736,
-        77102.29542914052
+        43083.1406264857,
+        77102.29542914047
       ],
       "seasons_won": "4/4",
       "seasons_won_count": 4,
@@ -355,7 +355,7 @@
       "per_season": [
         {
           "season": "2020/21",
-          "baseline_mae": 1503403.9592929415,
+          "baseline_mae": 1503403.959292941,
           "challenger_mae": 1438920.9620908774,
           "challenger_won": true
         },
@@ -380,8 +380,8 @@
       ],
       "p_value": 0.0004997501249375312,
       "chance_baseline": {
-        "mean_eur": 109720.54961178088,
-        "p95_eur": 118670.39181992982,
+        "mean_eur": 109720.54961178082,
+        "p95_eur": 118670.39181992975,
         "note": "Improvement seen when true values are shuffled within each season: what luck and prediction spread alone produce."
       },
       "rows": 10191,
@@ -906,7 +906,7 @@
           "2020/21": {
             "rows": 2872,
             "players": 2872,
-            "mae_eur": 1503403.9592929415,
+            "mae_eur": 1503403.959292941,
             "rmse_eur": 3089143.2520100763
           },
           "2021/22": {
@@ -934,7 +934,7 @@
         "rows": 2607,
         "players": 2607,
         "mae_eur": 1725754.7516966476,
-        "rmse_eur": 3413482.3107654457,
+        "rmse_eur": 3413482.310765446,
         "note": "Reported for confirmation only; never used to choose models or verdicts."
       }
     },

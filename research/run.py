@@ -11,6 +11,7 @@ import threading
 from pathlib import Path
 
 from research import config
+from research.external import normalize_external_result
 from research.analysis import feature_importance
 from research.data import file_sha256, load_research_data
 from research.experiments import TARGET, ExperimentRun, save_experiment
@@ -18,6 +19,36 @@ from research.hypotheses import BUILTIN_HYPOTHESES, finalize, normalize_hypothes
 from research.report import build_report, experiment_label, load_report, write_report
 
 _lock = threading.Lock()
+
+
+def external_results() -> list[dict]:
+    directory = config.REPORT_JSON.parent / "external"
+    return [normalize_external_result(json.loads(p.read_text()))
+            for p in sorted(directory.glob("R*.json"))]
+
+
+def record_external_result(result: dict) -> dict:
+    """Persist a validated comparison and reapply Holm to the whole current report.
+
+    See research/README.md for the contract. Caller-supplied verdicts are rejected.
+    Run the valuation report first. Replacing the same external id is idempotent.
+    """
+    normalized = normalize_external_result(result)
+    with _lock:
+        previous = load_report()
+        if previous is None:
+            raise ValueError("Run research.run before recording external results")
+        if any(r["id"] == normalized["id"] and r.get("source") != "external"
+               for r in previous["results"]):
+            raise ValueError("id already belongs to a submitted valuation hypothesis")
+        others = [r for r in previous["results"] if r["id"] != normalized["id"]]
+        report = build_report(finalize(others + [normalized]),
+                              [_full_record(e) for e in previous["experiments"]], previous["data"])
+        directory = config.REPORT_JSON.parent / "external"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / f"{normalized['id']}.json").write_text(json.dumps(result, indent=2, allow_nan=False) + "\n")
+        write_report(report)
+    return next(r for r in report["results"] if r["id"] == normalized["id"])
 
 
 def submitted_hypotheses(directory: Path | None = None) -> list[dict]:
@@ -64,9 +95,12 @@ def run_research(training_path=config.TRAINING_PATH, players_path=config.PLAYERS
     hypotheses = hypotheses if hypotheses is not None else BUILTIN_HYPOTHESES + submitted_hypotheses()
     raw_results, runs = run_hypotheses(hypotheses, data)
     records = [experiment_record(run, data) for run in runs.values()]
-    report = build_report(finalize(raw_results), records, _data_info(training_path, data))
-    if write:
-        with _lock:
+    with _lock:
+        external = external_results()
+        if {r["id"] for r in raw_results} & {r["id"] for r in external}:
+            raise ValueError("Hypothesis id already belongs to an external result")
+        report = build_report(finalize(raw_results + external), records, _data_info(training_path, data))
+        if write:
             for record in records:
                 save_experiment(record)
             write_report(report)
@@ -83,6 +117,8 @@ def run_submitted(raw_hypothesis: dict, training_path=config.TRAINING_PATH,
     hypothesis = normalize_hypothesis(raw_hypothesis, raw_hypothesis.get("submitted_by", "api"))
     if hypothesis["id"] in {h["id"] for h in BUILTIN_HYPOTHESES}:
         raise ValueError(f"{hypothesis['id']} is a built-in hypothesis; choose another id")
+    if hypothesis["id"] in {r["id"] for r in external_results()}:
+        raise ValueError("id already belongs to an external result")
     if data is None:
         data = load_research_data(training_path, players_path)
     else:

@@ -133,6 +133,8 @@ def judge(result: dict, hypotheses_tested: int) -> dict:
     else:
         text = (f"Inconclusive: no reliable difference between {better} and {worse} "
                 f"({money(result['improvement_eur'])} on average, {interval}; won {wins}/{seasons} seasons).")
+    if result.get("metric") == "mean_value_change_eur":
+        text = text.replace("per prediction", "per observation").replace("was more accurate than", "gained more value than")
     return {**result, "verdict": verdict, "outcome": outcome, "explanation": text}
 
 

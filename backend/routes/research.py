@@ -21,6 +21,27 @@ from research.run import run_submitted, submitted_hypotheses
 router = APIRouter(prefix="/research", tags=["research"])
 
 
+@router.get("/allowed")
+def allowed() -> dict[str, Any]:
+    """Expose the same constraints used to validate submitted experiments."""
+    return {
+        "models": list(config.MODELS),
+        "features": config.ALLOWED_FEATURES,
+        "feature_aliases": config.FEATURE_ALIASES,
+        "hyperparameters": {
+            model: {
+                name: {"type": {int: "integer", float: "number", bool: "boolean"}[kind],
+                       "minimum": lower, "maximum": upper}
+                for name, (kind, lower, upper) in parameters.items()
+            } for model, parameters in config.MODELS.items()
+        },
+        "default_hyperparameters": config.DEFAULT_HYPERPARAMETERS,
+        "test_seasons": config.WALK_FORWARD_SEASONS,
+        "min_test_seasons": config.MIN_TEST_SEASONS,
+        "final_season": config.FINAL_SEASON,
+    }
+
+
 @lru_cache(maxsize=1)
 def _load_once() -> pd.DataFrame:
     return load_research_data()

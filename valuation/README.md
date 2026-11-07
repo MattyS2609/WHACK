@@ -148,3 +148,14 @@ experiment. Generated datasets and models are not committed. The earlier
 four-feature evaluation is retained in `docs/pipeline-validation.md` as a historical
 baseline. Improvements in aggregate error do not establish unbiased valuations or
 accurate estimates for every player. Frontend integration remains separate work.
+
+## Shipped demo artifact
+
+`saved_model.joblib` is a trusted, repository-generated artifact trained on
+`data/processed/valuation_training_enriched.csv`; reproduce it with the enhanced
+training command above. `saved_model.evaluation.json` records source SHA-256,
+dependency versions, chronological splits, validation selection and held-out error.
+The selected model is `PreviousValueBaseline`. The artifact test exercises
+`predict_player_value_with_error_band` and requires a positive value and a valid
+historical error band. The band is descriptive, not guaranteed individual coverage.
+Keep the recorded dependency versions compatible when loading the artifact.
