@@ -25,3 +25,13 @@ Use the broader repository's emphasis on shared terminology, small implementatio
 - Run available checks relevant to each change and exercise the core demo flow after integration. Report what was verified and what remains untested.
 - Keep setup instructions, required environment variable names, and demo steps current in README.md as the project develops. Never commit secrets.
 - For UI work, use consistent spacing and typography, accessible controls, and clear loading, empty, and error states.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs are tracked in GitHub Issues. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+This is a single-context repository using a root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
