@@ -147,3 +147,19 @@ def test_archive_download_terminates(tmp_path, partial):
         download_tables(tmp_path, tables=['players'])
         assert fetch.call_count == 1
     assert pd.read_csv(tmp_path/'players.csv.gz').iloc[0]['name'] == 'TEST ONLY'
+
+
+@pytest.mark.parametrize("header,payload", [
+    ("bytes 1-9/10", b"123456789"),
+    ("bytes 0-9/10", b"short"),
+    ("bytes nonsense", b"data"),
+])
+def test_download_rejects_invalid_ranges(tmp_path, header, payload):
+    class Response:
+        headers = {"Content-Range": header}
+        def __enter__(self): return self
+        def __exit__(self, *args): pass
+        def read(self): return payload
+    with patch("data.data_pipeline.urllib.request.urlopen", return_value=Response()):
+        with pytest.raises(RuntimeError):
+            download_tables(tmp_path, tables=["players"])

@@ -20,7 +20,8 @@ if __package__:
 else:  # Support the existing direct-script command.
     from contracts import VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
 
-DATA_BASE_URL = "https://pub-e682421888d945d684bcae889b0ec20.r2.dev/data"
+# Published archive host from the upstream README; keep its complete account ID.
+DATA_BASE_URL = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data"
 ARCHIVE_URL = f"{DATA_BASE_URL}/transfermarkt-datasets.zip"
 TABLES = (
     "competitions", "clubs", "players", "games", "appearances",
@@ -60,12 +61,20 @@ def download_tables(raw_dir: Path, tables: Iterable[str] = TABLES) -> None:
                     "User-Agent": "whack-data-pipeline/1.0",
                 },
             )
-            with urllib.request.urlopen(request) as response:
+            with urllib.request.urlopen(request, timeout=60) as response:
                 content_range = response.headers.get("Content-Range", "")
-                match = re.search(r"/(\d+)$", content_range)
+                # Reject repeated/wrong chunks instead of silently corrupting the ZIP.
+                match = re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", content_range)
                 if match:
-                    total = int(match.group(1))
+                    first, last, advertised_total = map(int, match.groups())
+                    if first != start or last < first or last >= advertised_total:
+                        raise RuntimeError(f"Unexpected Content-Range: {content_range}")
+                    if total is not None and total != advertised_total:
+                        raise RuntimeError("Archive size changed during download")
+                    total = advertised_total
                 chunk = response.read()
+                if match and len(chunk) != last - first + 1:
+                    raise RuntimeError("Archive chunk length does not match Content-Range")
                 if not content_range:
                     if start != 0:
                         raise RuntimeError("Server ignored a subsequent range request")
@@ -253,6 +262,8 @@ def build_training_dataset(cleaned: pd.DataFrame, values: pd.DataFrame,
     target = VALUATION_TARGET
     columns = ["player_id", "season", *VALUATION_FEATURES,
                "feature_cutoff_date", "valuation_date", target, "currency"]
+    # Lifetime eligibility is fine for the recruitment catalogue, but using it here
+    # would let future appearances determine whether a historical row is trainable.
     left = cleaned.loc[cleaned["appearances_at_cutoff"] >= minimum_appearances,
                        [c for c in columns if c not in ["valuation_date", target, "currency"]]].copy()
     if left.empty:
@@ -265,6 +276,8 @@ def build_training_dataset(cleaned: pd.DataFrame, values: pd.DataFrame,
     right = right[np.isfinite(right["market_value_in_eur"]) & right["market_value_in_eur"].ge(0)]
     if right.duplicated(["player_id", "date"]).any():
         raise ValueError("Conflicting valuations for the same player/date")
+    # Forward matching is deliberate: backward matching would label a complete
+    # season with a price observed before some of that season's performances.
     training = pd.merge_asof(
         left.sort_values(["feature_cutoff_date", "player_id"]),
         right.sort_values(["date", "player_id"]),
