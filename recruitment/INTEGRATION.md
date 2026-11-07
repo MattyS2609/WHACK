@@ -17,7 +17,7 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | `analyse_club()`, `list_clubs()` | Built and tested |
 | `forecast_player_value()`, `recommend_destinations()` | Built and tested on real data (`data/cleaned_players.csv`, `data/processed/clubs.csv`) |
 | `analyse_custom_profile()` | Built and tested; for `POST /custom-player/analyse` |
-| Backtests R1 (forecasts) and R2 (recommendations) | Built and tested; results in `recruitment/reports/backtests.json`, in the research engine's raw result shape |
+| Backtests R1 (forecasts) and R2 (recommendations) | Built and tested; in `research/reports/latest.json` via `record_external_result`; raw results in `recruitment/reports/backtests.json` |
 | API endpoints (`backend/routes/recruitment.py`) | Built and tested |
 | Speed on real data | `POST /recommendations` about 0.4s; destinations about 2s; custom profile about 2s; both backtests about 30s (offline) |
 | Valuation model | Falls back to market value until `valuation/saved_model.joblib` is trained |
@@ -123,7 +123,7 @@ Sorted club names from each player's latest season, for the club selector.
 }
 ```
 
-- `current_value` is the player's latest end-of-season valuation. For active players, this equals `market_value_in_eur` (the value `/players/{id}` shows).
+- `current_value` is today's `market_value_in_eur`, the same value `/players/{id}` shows. Comparables use end-of-season values.
 - Comparables are up to 40 same-position player-seasons closest on age, value, value change, output per 90 and output change. `low` and `high` are their 10th and 90th percentile outcomes.
 - **Leak-free:** a comparable counts only when its outcome was observed by the player's latest season.
 - A horizon with no comparables is **left out** of `forecasts`, with a line in `evidence`. `forecasts` can therefore be shorter than `horizons`, or empty.
@@ -178,12 +178,14 @@ For `POST /custom-player/analyse`. Input:
 
 ### Backtests: `backtest_forecasts()`, `backtest_recommendations()` (for Developer 2)
 
-`python -m recruitment.backtest` replays the seasons 2020/21–2023/24 and writes both results to `recruitment/reports/backtests.json`. It takes about 30 seconds.
+`python -m recruitment.backtest` replays the seasons 2020/21–2023/24 and writes both results to `recruitment/reports/backtests.json`. It then adds them to the research report with `research.run.record_external_result`, which re-applies Holm across every hypothesis. It takes about 30 seconds, and needs an existing report (`python -m research.run`).
 
-| ID | Question | Real-data verdict (single test) |
+`external_result(result)` converts a result to the exact fields Developer 2's `record_external_result` accepts.
+
+| ID | Question | Real-data verdict (in the research report) |
 | --- | --- | --- |
 | R1-forecast | Do similar-player forecasts predict next season's value better than "value unchanged"? | **Real**: €319k lower error per prediction (CI €279k to €360k), 4/4 seasons |
-| R2-recommendations | Do recommended players (top 5 per position by suitability score) gain more value than same-position peers priced within ±25%? | **Lucky**: €636k more on average, but the CI (−€907k to €2.28m) crosses zero; p = 0.22 |
+| R2-recommendations | Do recommended players (top 5 per position by suitability score) gain more value than same-position peers priced within ±25%? | **Lucky**: €636k more on average, but the CI (−€907k to €2.28m) crosses zero; adjusted p = 0.86 across 8 hypotheses |
 
 Each result is a **raw research result**, the shape `research.hypotheses.finalize()` Holm-adjusts and judges:
 - Main fields: `id`, `question`, `baseline_label`, `challenger_label`, `improvement_eur`, `ci_95`, `p_value`.
@@ -193,7 +195,7 @@ Each result is a **raw research result**, the shape `research.hypotheses.finaliz
 - The included `verdict` treats this as the only test. Adding a result to the report must re-run `finalize` over every hypothesis.
 - The test `recruitment/tests/test_backtest.py::test_backtests_produce_results_the_research_engine_can_judge` checks this contract.
 
-Season values come from `historical_market_value_in_eur` (the valuation at season end), never from today's `market_value_in_eur`.
+Season values come from `historical_market_value_in_eur` (the valuation at season end), never from today's `market_value_in_eur`. Backtests build `Forecaster(..., from_todays_value=False)`, so a past season's forecast starts from that season's own value.
 
 `RECRUITMENT_CLUBS_CSV` can point at a different club table. If `data/processed/clubs.csv` is missing, destinations use an explicit mock club table built from the sample data.
 

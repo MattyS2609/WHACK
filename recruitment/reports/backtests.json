@@ -53,6 +53,7 @@
       "2022/23",
       "2023/24"
     ],
+    "p_value_method": "One-sided paired permutation grouped by player, 2000 draws, seed 42",
     "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
     "verdict": "real",
     "outcome": "challenger_better",
@@ -74,7 +75,7 @@
     },
     "baseline_label": "same-position price peers",
     "challenger_label": "recommended players",
-    "metric": "value_gain_eur",
+    "metric": "mean_value_change_eur",
     "submitted_by": "recruitment",
     "improvement_eur": 635962.9712977766,
     "ci_95": [
@@ -113,6 +114,7 @@
       "2022/23",
       "2023/24"
     ],
+    "p_value_method": "One-sided paired permutation grouped by player, 2000 draws, seed 42",
     "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
     "verdict": "lucky",
     "outcome": "no_clear_difference",
