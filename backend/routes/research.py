@@ -61,12 +61,6 @@ def hypotheses() -> list[dict[str, Any]]:
     return [normalize_hypothesis(h) for h in BUILTIN_HYPOTHESES] + submitted_hypotheses()
 
 
-@router.get("/allowed")
-def allowed() -> dict[str, list[str]]:
-    """Return the models and features accepted by submitted hypotheses."""
-    return {"models": sorted(config.MODELS), "features": sorted(config.ALLOWED_FEATURES)}
-
-
 @router.get("/experiments")
 def experiments() -> list[dict[str, Any]]:
     """Every saved experiment: config, walk-forward and final-season results, breakdowns, importance."""

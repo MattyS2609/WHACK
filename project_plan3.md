@@ -35,19 +35,19 @@ All 206 tests pass and the frontend builds. Every Developer 3 endpoint works on 
 
 ## Milestone 1: correct numbers (demo-critical)
 
-- [ ] **1.1 Real predicted values for players in the data (E1).**
+- [x] **1.1 Real predicted values for players in the data (E1).**
   - Profiles and search results are valued using the serving row in `data/processed/valuation_players.csv`, which has the previous valuation, its date and the cutoff.
   - *Accept:* two different players get different predicted values, and Kökçü's predicted value is his previous valuation, not €3.0m.
-- [ ] **1.2 Custom players are valued honestly (E2).**
+- [x] **1.2 Custom players are valued honestly (E2).**
   - An optional `previous_value` (with its date) uses the selected baseline model.
   - Without it, a statistics-only model makes the estimate, labelled as such, with its own validation error band.
   - Never return the training median.
   - *Accept:* different statistics give different values, and the response names the model used.
-- [ ] **1.3 Custom analysis includes a forecast and destinations (E2).**
+- [x] **1.3 Custom analysis includes a forecast and destinations (E2).**
   - `/custom-player/analyse` calls `recruitment.analyse_custom_profile` for windows 0–2.
   - An invalid position returns 422.
   - *Accept:* the response has `forecasts` and `destinations` for windows 0, 1 and 2.
-- [ ] **1.4 Remove the duplicate `/research/allowed` route (E5).**
+- [x] **1.4 Remove the duplicate `/research/allowed` route (E5).**
   - *Accept:* exactly one route is registered for that path.
 
 **Files:** `valuation/serving.py`, `backend/routes/players.py` and tests.
@@ -94,3 +94,17 @@ All 206 tests pass and the frontend builds. Every Developer 3 endpoint works on 
 ## Results
 
 The results are recorded below as each milestone completes.
+
+**Milestone 1 (done).**
+- `pytest`: 215 passed.
+- On real data, Orkun Kökçü's predicted value is €30m (PreviousValueBaseline, as of 2025-06-30). It was €3.0m before; €25m is his current market value. Himad Abdelli's is €5m.
+- Custom profiles on real data, about 2 seconds each:
+
+  | Profile | Predicted value | Model |
+  | --- | --- | --- |
+  | 21, 2,800 minutes, 12 goals, 8 assists | €13.5m | StatisticsOnlyXGBoost |
+  | 30, 600 minutes, no goals or assists | €2.1m | StatisticsOnlyXGBoost |
+  | Previous value €12m | €12.0m | PreviousValueBaseline |
+
+  Each one returns forecasts and 174 destinations for windows 0, 1 and 2.
+- An unknown position returns 422. `/research/allowed` is registered once.

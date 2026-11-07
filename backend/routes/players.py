@@ -7,21 +7,31 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from recruitment import analyse_custom_profile
 from recruitment.data import current_players, load_players
-from valuation.prediction import predict_player_value_with_error_band
+from valuation.serving import value_custom_profile, value_player
 
 router = APIRouter(tags=["players"])
 
 
 @lru_cache(maxsize=1)
+def _all_players() -> pd.DataFrame:
+    """Every player-season, for forecasts and destinations."""
+    return load_players()
+
+
+@lru_cache(maxsize=1)
 def _players() -> pd.DataFrame:
-    return current_players(load_players())
+    """Each active player's latest season, for search and profiles."""
+    return current_players(_all_players())
+
+
+UNAVAILABLE = {"predicted_value": None, "currency": "EUR", "model": "unavailable", "historical_error_band": None}
 
 
 def _prediction(row: pd.Series) -> dict:
-    data = row.to_dict()
-    data["age_at_season_start"] = row.get("age_at_season_start")
-    return predict_player_value_with_error_band(data)
+    """The selected model's value from the player's serving row (previous valuation and its date)."""
+    return value_player(row["player_id"]) or UNAVAILABLE
 
 
 def _profile(row: pd.Series) -> dict:
@@ -65,19 +75,33 @@ def player_profile(player_id: str) -> dict:
 class CustomPlayer(BaseModel):
     name: str = Field(default="Custom player", min_length=1)
     age: float = Field(gt=0, lt=100)
-    position: str = "Unknown"
+    position: str = Field(examples=["Central Midfield"], description="One of GET /positions")
     minutes_played: float | None = Field(default=None, ge=0)
     goals: float | None = Field(default=None, ge=0)
     assists: float | None = Field(default=None, ge=0)
+    previous_value: float | None = Field(default=None, ge=0, description="Last known market value, EUR")
+    previous_valuation_date: str | None = Field(default=None, description="ISO date of previous_value")
 
 
 @router.post("/custom-player/analyse")
 def analyse_custom_player(player: CustomPlayer) -> dict:
+    """Value, 1-3 season forecast and destinations (windows 0-2) for a player not in the data.
+
+    With `previous_value` the selected model is used; without it a labelled
+    statistics-only model estimates the value. Forecasts start from that estimate.
+    """
     data = player.model_dump()
-    prediction = predict_player_value_with_error_band(data)
+    try:
+        valuation = value_custom_profile(data)
+        analysis = analyse_custom_profile({**data, "market_value": valuation["predicted_value"]},
+                                          players=_all_players())
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+    windows = analysis["destinations"]
     return {
         "player_id": "custom", "name": player.name, "position": player.position, "age": player.age,
-        "club": "Custom input", "market_value": None,
-        **prediction,
+        "club": "Custom input", "market_value": None, **valuation,
         "stats": {"minutes_played": player.minutes_played, "goals": player.goals, "assists": player.assists},
+        "forecast": analysis["forecast"], "forecasts": analysis["forecast"]["forecasts"],
+        "destinations": windows[0]["destinations"], "destination_windows": windows,
     }
