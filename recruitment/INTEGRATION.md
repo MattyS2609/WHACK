@@ -15,6 +15,7 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | `recommend_players()`: filtering, scoring, ranking | Built and tested |
 | `strengths` / `weaknesses` and raw `stats` in each recommendation | Built and tested |
 | `analyse_club()`, `list_clubs()` | Built and tested |
+| API endpoints (`backend/routes/recruitment.py`) | Built and tested |
 | Real data and real valuation model | Mapped to Developer 1's schema; not yet run on real data (no rows yet). Falls back to sample data and market value until both exist |
 
 ## Public interface
@@ -139,14 +140,27 @@ Recruitment calls `valuation.prediction.predict_player_value(inputs)` once per c
 
 ## Developer 4 and backend: API and frontend
 
-Suggested endpoint mapping:
+The recruitment endpoints are built in `backend/routes/recruitment.py` and included in `backend/main.py`.
 
-| Endpoint | Call |
-| --- | --- |
-| `POST /recommendations` | `recommend_players(body)` → return as-is; `ValueError` → 422 with the message |
-| `GET /clubs` | `list_clubs()` |
-| `GET /clubs/{id}/needs` | `analyse_club(name)`; `ValueError` → 404. Recruitment identifies clubs by **name**, not ID. |
-| `GET /positions` (optional) | `config.POSITIONS`, to populate the form's position dropdown |
+Run the API from the repository root:
+
+```bash
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+uvicorn backend.main:app --reload    # http://localhost:8000, interactive docs at /docs
+python -m pytest backend             # API tests
+```
+
+| Endpoint | Returns | Errors |
+| --- | --- | --- |
+| `GET /positions` | `config.POSITIONS`, for the form's position dropdown | n/a |
+| `GET /clubs` | Sorted club names (`list_clubs()`) | n/a |
+| `GET /clubs/{club}/needs` | `analyse_club()` output. `{club}` is the club **name**, URL-encoded (`Northbridge%20FC`) | 404 `{"detail": "Unknown club ..."}` |
+| `POST /recommendations` | `recommend_players()` output; JSON body as in the input table above | 422: FastAPI validation errors (`detail` is a list) for missing/invalid fields or `budget <= 0`; engine errors (`detail` is a string) for an unknown position or invalid weights |
+
+- CORS allows `http://localhost:3000` by default. Set `FRONTEND_ORIGINS` (comma-separated) for other origins, e.g. a deployed frontend.
+- The dataset is loaded on the first request and reused; restart the server after `data/cleaned_players.csv` changes.
+- To add other endpoints (`/players`, `/scouting-report`), create a router in `backend/routes/` and add one `app.include_router(...)` line in `backend/main.py`. Please leave `backend/routes/recruitment.py` to Developer 3.
 
 Frontend notes:
 - Position dropdown must use the exact labels in `config.POSITIONS`.

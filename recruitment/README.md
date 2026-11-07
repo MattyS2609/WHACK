@@ -8,8 +8,9 @@ From the repository root:
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r recruitment/requirements.txt
-python -m pytest recruitment
+pip install -r recruitment/requirements.txt -r backend/requirements.txt
+python -m pytest recruitment backend
+uvicorn backend.main:app --reload    # API at http://localhost:8000/docs
 ```
 
 Until `data/cleaned_players.csv` has data, the engine uses the made-up players in
@@ -21,7 +22,7 @@ Until `data/cleaned_players.csv` has data, the engine uses the made-up players i
 | Function | Used by | Purpose |
 | --- | --- | --- |
 | `recommend_players(requirements)` | `POST /recommendations` | Ranked shortlist with scores and explanations |
-| `analyse_club(club)` | `GET /clubs/{id}/needs` | Squad breakdown and positional needs |
+| `analyse_club(club)` | `GET /clubs/{club}/needs` | Squad breakdown and positional needs |
 | `list_clubs()` | `GET /clubs` | Clubs available to select |
 
 Input and output shapes are documented at the top of `recruitment_engine.py` and `club_analysis.py`.

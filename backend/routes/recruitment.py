@@ -1,0 +1,68 @@
+"""Recruitment endpoints (Developer 3): clubs, club needs, positions and recommendations.
+
+Thin HTTP layer over the recruitment package; all logic lives in recruitment/.
+See recruitment/INTEGRATION.md for response shapes.
+"""
+
+from functools import lru_cache
+
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+
+from recruitment import analyse_club, config, recommend_players
+from recruitment.club_analysis import list_clubs
+from recruitment.data import load_players
+
+router = APIRouter(tags=["recruitment"])
+
+
+@lru_cache(maxsize=1)
+def _load_once() -> pd.DataFrame:
+    return load_players()
+
+
+def get_players() -> pd.DataFrame:
+    """The player dataset, loaded on first use and reused. Restart the server to pick up new data."""
+    return _load_once()
+
+
+class RecommendationRequest(BaseModel):
+    club: str = Field(min_length=1, examples=["Northbridge FC"])
+    position: str = Field(examples=["Defensive Midfield"])
+    budget: float = Field(gt=0, description="EUR, compared against predicted value", examples=[15_000_000])
+    max_age: int | None = Field(default=None, gt=0, examples=[25])
+    preferred_attributes: list[str] = Field(default_factory=list, examples=[["goals"]])
+    weights: dict[str, float] | None = Field(
+        default=None, description="Overrides for performance, tactical_fit, value_for_money, age_potential"
+    )
+
+
+@router.get("/positions")
+def positions() -> list[str]:
+    """Position labels accepted by /recommendations."""
+    return config.POSITIONS
+
+
+@router.get("/clubs")
+def clubs(players: pd.DataFrame = Depends(get_players)) -> list[str]:
+    """Club names, sorted."""
+    return list_clubs(players)
+
+
+@router.get("/clubs/{club}/needs")
+def club_needs(club: str, players: pd.DataFrame = Depends(get_players)) -> dict:
+    """Squad breakdown by position and the positions the club most needs. `club` is the club name."""
+    try:
+        return analyse_club(club, players)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.post("/recommendations")
+def recommendations(request: RecommendationRequest, players: pd.DataFrame = Depends(get_players)) -> dict:
+    """Ranked shortlist of players meeting the request, with scores and explanations."""
+    try:
+        return recommend_players(request.model_dump(exclude_none=True), players)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
