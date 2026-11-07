@@ -10,7 +10,7 @@ From the repository root:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r recruitment/requirements.txt -r backend/requirements.txt
 python -m pytest recruitment backend
-python -m recruitment.backtest       # R1/R2 backtests -> recruitment/reports/backtests.json
+python -m recruitment.backtest       # R1/R2 backtests, added to research/reports/latest.json
 uvicorn backend.main:app --reload    # API at http://localhost:8000/docs
 ```
 
@@ -32,7 +32,7 @@ Input and output shapes are in `INTEGRATION.md`.
 
 ## Backtests
 
-`python -m recruitment.backtest` (about 30 seconds) writes `reports/backtests.json`:
+`python -m recruitment.backtest` (about 30 seconds) writes `reports/backtests.json` and adds both results to the research report:
 - **R1, forecasts vs value unchanged: real.**
 - **R2, recommended players vs price peers: lucky** (better on average, but the interval crosses zero).
 

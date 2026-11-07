@@ -1,5 +1,6 @@
 {
   "generated_at": "2026-11-07T22:58:51+00:00",
+  "generated_at": "2026-11-07T22:56:12+00:00",
   "question": "How accurately can historical player performance and market-value trajectories predict current and future football player valuations?",
   "data": {
     "source": "in-memory data",
@@ -44,8 +45,8 @@
     }
   },
   "summary": {
-    "real": 3,
-    "lucky": 0,
+    "real": 4,
+    "lucky": 1,
     "inconclusive": 3
   },
   "results": [
@@ -149,10 +150,10 @@
         "improvement_eur": 6010044.092755082,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
-      "p_adjusted": 0.0029985007496251873,
+      "p_adjusted": 0.00399800099950025,
       "verdict": "real",
       "outcome": "challenger_better",
-      "explanation": "Real: the previous-valuation baseline beat XGBoost (4 features) by \u20ac5.55m per prediction on average (95% CI \u20ac5.26m to \u20ac5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.003 across 6 hypotheses)."
+      "explanation": "Real: the previous-valuation baseline beat XGBoost (4 features) by \u20ac5.55m per prediction on average (95% CI \u20ac5.26m to \u20ac5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.004 across 8 hypotheses)."
     },
     {
       "id": "H2",
@@ -393,10 +394,10 @@
         "improvement_eur": 40294.43826166494,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
-      "p_adjusted": 0.0029985007496251873,
+      "p_adjusted": 0.00399800099950025,
       "verdict": "real",
       "outcome": "challenger_better",
-      "explanation": "Real: XGBoost (13 features) beat Random Forest (13 features) by \u20ac60k per prediction on average (95% CI \u20ac43k to \u20ac77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.003 across 6 hypotheses)."
+      "explanation": "Real: XGBoost (13 features) beat Random Forest (13 features) by \u20ac60k per prediction on average (95% CI \u20ac43k to \u20ac77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.004 across 8 hypotheses)."
     },
     {
       "id": "H4",
@@ -654,10 +655,10 @@
         "improvement_eur": 100505.04846327193,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
-      "p_adjusted": 0.0029985007496251873,
+      "p_adjusted": 0.00399800099950025,
       "verdict": "real",
       "outcome": "challenger_better",
-      "explanation": "Real: XGBoost (13 features) beat XGBoost (12 features) by \u20ac97k per prediction on average (95% CI \u20ac79k to \u20ac116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.003 across 6 hypotheses)."
+      "explanation": "Real: XGBoost (13 features) beat XGBoost (12 features) by \u20ac97k per prediction on average (95% CI \u20ac79k to \u20ac116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.004 across 8 hypotheses)."
     },
     {
       "id": "assistant-1",
@@ -758,7 +759,111 @@
       "p_adjusted": 1.0,
       "verdict": "inconclusive",
       "outcome": "baseline_better",
-      "explanation": "Not supported: the previous-valuation baseline was more accurate than Random Forest (1 features) by \u20ac7.21m per prediction (95% CI -\u20ac7.63m to -\u20ac6.82m); Random Forest (1 features) won 0/4 test seasons."
+      "explanation": "Not supported: the previous-valuation baseline was more accurate than XGBoost (1 features) by \u20ac7.21m per prediction (95% CI -\u20ac7.63m to -\u20ac6.82m); XGBoost (1 features) won 0/4 test seasons."
+    },
+    {
+      "id": "R1-forecast",
+      "question": "Do similar-player forecasts predict value 1 season(s) ahead more accurately than assuming it stays the same?",
+      "metric": "mae",
+      "baseline_label": "the unchanged-value baseline",
+      "challenger_label": "similar-player forecasts",
+      "improvement_eur": 319234.0693284521,
+      "ci_95": [
+        279348.5291210098,
+        359992.931700483
+      ],
+      "p_value": 0.0004997501249375312,
+      "p_value_method": "One-sided paired permutation grouped by player, 2000 draws, seed 42",
+      "per_season": [
+        {
+          "season": "2020/21",
+          "improvement_eur": 224739.01696389736,
+          "observations": 2299,
+          "challenger_won": true
+        },
+        {
+          "season": "2021/22",
+          "improvement_eur": 357334.71074380167,
+          "observations": 2178,
+          "challenger_won": true
+        },
+        {
+          "season": "2022/23",
+          "improvement_eur": 303813.7576041179,
+          "observations": 2137,
+          "challenger_won": true
+        },
+        {
+          "season": "2023/24",
+          "improvement_eur": 397849.0832157969,
+          "observations": 2127,
+          "challenger_won": true
+        }
+      ],
+      "source": "external",
+      "submitted_by": "recruitment",
+      "rows": 8741,
+      "seasons_won_count": 4,
+      "test_seasons_count": 4,
+      "seasons_won": "4/4",
+      "final_holdout": null,
+      "chance_baseline": null,
+      "p_adjusted": 0.00399800099950025,
+      "verdict": "real",
+      "outcome": "challenger_better",
+      "explanation": "Real: similar-player forecasts beat the unchanged-value baseline by \u20ac319k per prediction on average (95% CI \u20ac279k to \u20ac360k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.004 across 8 hypotheses)."
+    },
+    {
+      "id": "R2-recommendations",
+      "question": "Do recommended players gain more value over the next season than same-position players at a similar price?",
+      "metric": "mean_value_change_eur",
+      "baseline_label": "same-position price peers",
+      "challenger_label": "recommended players",
+      "improvement_eur": 635962.9712977766,
+      "ci_95": [
+        -907411.0732165399,
+        2279926.7471629134
+      ],
+      "p_value": 0.2158920539730135,
+      "p_value_method": "One-sided paired permutation grouped by player, 2000 draws, seed 42",
+      "per_season": [
+        {
+          "season": "2020/21",
+          "improvement_eur": -48893.450970136306,
+          "observations": 63,
+          "challenger_won": false
+        },
+        {
+          "season": "2021/22",
+          "improvement_eur": 871946.6525555266,
+          "observations": 63,
+          "challenger_won": true
+        },
+        {
+          "season": "2022/23",
+          "improvement_eur": 142902.00488374016,
+          "observations": 60,
+          "challenger_won": true
+        },
+        {
+          "season": "2023/24",
+          "improvement_eur": 1569231.3691765252,
+          "observations": 62,
+          "challenger_won": true
+        }
+      ],
+      "source": "external",
+      "submitted_by": "recruitment",
+      "rows": 248,
+      "seasons_won_count": 3,
+      "test_seasons_count": 4,
+      "seasons_won": "3/4",
+      "final_holdout": null,
+      "chance_baseline": null,
+      "p_adjusted": 0.863568215892054,
+      "verdict": "lucky",
+      "outcome": "no_clear_difference",
+      "explanation": "Lucky: recommended players looked better than same-position price peers by \u20ac636k on average, but the 95% CI -\u20ac907k to \u20ac2.28m includes zero or less; after correcting for 8 hypotheses it is not significant (adjusted p = 0.864)."
     }
   ],
   "experiments": [

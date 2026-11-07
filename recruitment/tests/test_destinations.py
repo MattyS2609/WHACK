@@ -69,3 +69,14 @@ def test_unknown_player_raises():
 
     with pytest.raises(ValueError, match="Unknown player"):
         recommend_destinations(123456, players=players, clubs=_clubs())
+
+
+def test_destination_value_matches_todays_market_value():
+    players = pd.read_csv("recruitment/tests/fixtures/sample_players.csv")
+    players.loc[players["player_id"] == 19, "historical_market_value_in_eur"] = 50_000_000
+    clubs = _clubs({"club_id": 1, "club_name": "Southport United", "season_start_year": 2024,
+                    "estimated_budget_eur": 20_000_000})
+
+    result = recommend_destinations(19, players=players, clubs=clubs)
+
+    assert "EUR 5,000,000 player value" in result["destinations"][0]["reasons"][0]

@@ -41,17 +41,27 @@ def forecast_player_value(
 class Forecaster:
     """Forecasts for one player table, preparing it and its comparable pairs only once."""
 
-    def __init__(self, players: pd.DataFrame):
+    def __init__(self, players: pd.DataFrame, from_todays_value: bool = True):
+        """`from_todays_value`: start forecasts from `market_value_in_eur` (today's value, as
+        `/players/{id}` shows). Backtests pass False to start from the season's own value,
+        since today's value is future information for a past season."""
         self.seasons = season_table(players)
         self.newest_season = int(self.seasons["season"].max()) if not self.seasons.empty else None
+        self.from_todays_value = from_todays_value
         self._pairs: dict[int, pd.DataFrame] = {}
 
     def latest(self, player_id: int) -> pd.Series:
-        """The player's latest season row. Raises ValueError if the player is unknown."""
+        """The player's latest season row, valued at the forecast's starting value.
+
+        Raises ValueError if the player is unknown.
+        """
         rows = self.seasons[self.seasons["player_id"] == player_id]
         if rows.empty:
             raise ValueError(f"Unknown player {player_id}")
-        return rows.iloc[-1]
+        row = rows.iloc[-1].copy()
+        if self.from_todays_value and pd.notna(row["todays_value"]):
+            row["value"] = row["todays_value"]
+        return row
 
     def is_active(self, row: pd.Series) -> bool:
         return int(row["season"]) > self.newest_season - config.RECENT_SEASONS
@@ -129,6 +139,8 @@ def season_table(players: pd.DataFrame) -> pd.DataFrame:
     `value` is the valuation at the end of that season (`historical_market_value_in_eur`)
     when the table has it, else `market_value_in_eur` (sample fixtures). Rows without
     a value are dropped rather than filled, so no later valuation leaks in.
+    `todays_value` is the player's current `market_value_in_eur`, used only as a live
+    forecast's starting point, never for comparables.
     """
     missing = REQUIRED - set(players.columns)
     if missing:
@@ -142,6 +154,7 @@ def season_table(players: pd.DataFrame) -> pd.DataFrame:
         "position": players["sub_position"],
         "age": pd.to_numeric(players["age_at_season_start"], errors="coerce"),
         "value": pd.to_numeric(players[value_column], errors="coerce"),
+        "todays_value": pd.to_numeric(players["market_value_in_eur"], errors="coerce"),
         "performance": (output / minutes * 90).fillna(0),
     }).dropna(subset=["player_id", "season", "age", "value", "position"])
     table = (table.astype({"position": str})

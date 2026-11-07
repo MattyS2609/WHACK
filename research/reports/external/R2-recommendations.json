@@ -1,0 +1,36 @@
+{
+  "id": "R2-recommendations",
+  "question": "Do recommended players gain more value over the next season than same-position players at a similar price?",
+  "metric": "mean_value_change_eur",
+  "baseline_label": "same-position price peers",
+  "challenger_label": "recommended players",
+  "improvement_eur": 635962.9712977766,
+  "ci_95": [
+    -907411.0732165399,
+    2279926.7471629134
+  ],
+  "p_value": 0.2158920539730135,
+  "p_value_method": "One-sided paired permutation grouped by player, 2000 draws, seed 42",
+  "per_season": [
+    {
+      "season": "2020/21",
+      "improvement_eur": -48893.450970136306,
+      "observations": 63
+    },
+    {
+      "season": "2021/22",
+      "improvement_eur": 871946.6525555266,
+      "observations": 63
+    },
+    {
+      "season": "2022/23",
+      "improvement_eur": 142902.00488374016,
+      "observations": 60
+    },
+    {
+      "season": "2023/24",
+      "improvement_eur": 1569231.3691765252,
+      "observations": 62
+    }
+  ]
+}
