@@ -31,16 +31,37 @@ def paired_bootstrap_ci(improvement: np.ndarray, players: np.ndarray,
     return float(low), float(high)
 
 
-def shuffled_target_p_value(actual: np.ndarray, baseline: np.ndarray, challenger: np.ndarray,
-                            seasons: np.ndarray, permutations: int = config.PERMUTATIONS,
-                            seed: int = config.SEED) -> tuple[float, float]:
-    """Chance test: how often does an improvement this large appear when targets are shuffled?
+def paired_permutation_p_value(improvement: np.ndarray, players: np.ndarray,
+                               permutations: int = config.PERMUTATIONS, seed: int = config.SEED) -> float:
+    """One-sided p-value for "the challenger is more accurate than the baseline".
 
-    Within each test season, the true values are shuffled across players, destroying
-    any real link between inputs and outcomes, and the improvement is recomputed.
-    Returns (one-sided p-value, mean improvement under shuffling).
+    If neither model is really better, which of the two errors belongs to which model
+    is arbitrary. Each permutation randomly swaps them for every player (all of a
+    player's rows together, since they are correlated) and recomputes the mean
+    improvement. p = share of swaps that do at least as well as the real assignment.
     """
-    observed = np.mean(np.abs(actual - baseline) - np.abs(actual - challenger))
+    frame = pd.DataFrame({"player": players, "improvement": improvement})
+    sums = frame.groupby("player")["improvement"].sum().to_numpy()
+    observed = sums.sum() / len(improvement)
+    rng = np.random.default_rng(seed)
+    null = []
+    for start in range(0, permutations, 250):
+        signs = rng.choice([-1.0, 1.0], size=(min(250, permutations - start), len(sums)))
+        null.append(signs @ sums / len(improvement))
+    null = np.concatenate(null)
+    return float((1 + np.sum(null >= observed - 1e-9)) / (permutations + 1))
+
+
+def shuffled_target_chance(actual: np.ndarray, baseline: np.ndarray, challenger: np.ndarray,
+                           seasons: np.ndarray, permutations: int = config.PERMUTATIONS,
+                           seed: int = config.SEED) -> dict:
+    """Chance baseline: the "improvement" that appears when true values are shuffled.
+
+    Within each test season, true values are shuffled across players, destroying any
+    real link between inputs and outcomes, and the improvement is recomputed. Shows how
+    large a gap luck and prediction spread alone produce. Descriptive evidence; the
+    verdict's significance check uses paired_permutation_p_value.
+    """
     rng = np.random.default_rng(seed)
     null_totals = np.zeros(permutations)
     for season in np.unique(seasons):
@@ -51,8 +72,7 @@ def shuffled_target_p_value(actual: np.ndarray, baseline: np.ndarray, challenger
             shuffled = np.stack([rng.permutation(y) for _ in range(count)])
             null_totals[start:start + count] += (np.abs(shuffled - b) - np.abs(shuffled - c)).sum(axis=1)
     null = null_totals / len(actual)
-    p_value = (1 + np.sum(null >= observed - 1e-9)) / (permutations + 1)
-    return float(p_value), float(null.mean())
+    return {"mean_eur": float(null.mean()), "p95_eur": float(np.quantile(null, 0.95))}
 
 
 def holm(p_values: list[float]) -> list[float]:

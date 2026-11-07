@@ -16,8 +16,9 @@ LIMITATIONS = [
     "Leagues are those produced by the data pipeline (GB1, ES1, L1, FR1, NL1, PO1); Serie A is not included.",
     "Position is the player's listed profile position, used to group errors and split H4's models; "
     "it may differ from the role they played in older seasons.",
-    "Repeated observations of one player are correlated. Confidence intervals resample whole players; "
-    "the shuffled-target test shuffles within seasons, so its p-values are approximate.",
+    "Repeated observations of one player are correlated, so confidence intervals and the permutation test "
+    "resample or swap whole players. The shuffled-target chance baseline shuffles within seasons and is "
+    "descriptive only.",
     "Holm correction spans every hypothesis in this report, so adding hypotheses can change earlier verdicts.",
     "Model settings are fixed defaults, not tuned. A losing XGBoost or Random Forest result means these "
     "settings did not help, not that no model could.",
@@ -39,6 +40,10 @@ def build_report(results: list[dict], experiments: list[dict], data_info: dict) 
                              "was observed on or before that season's feature cutoff.",
             "bootstrap_samples": config.BOOTSTRAP_SAMPLES,
             "permutations": config.PERMUTATIONS,
+            "significance_test": "Paired permutation test: for each player, randomly swap which model's errors "
+                                 "are which; p is the share of swaps doing at least as well as the real result.",
+            "chance_baseline": "Shuffled-target improvement per hypothesis, reported as evidence of how large "
+                               "a gap chance alone produces.",
             "alpha": config.ALPHA,
             "seed": config.SEED,
             "verdict_rule": {

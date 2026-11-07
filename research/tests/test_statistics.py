@@ -3,7 +3,8 @@
 import numpy as np
 import pytest
 
-from research.statistics import holm, judge, paired_bootstrap_ci, seasons_needed, shuffled_target_p_value
+from research.statistics import (holm, judge, paired_bootstrap_ci, paired_permutation_p_value, seasons_needed,
+                                 shuffled_target_chance)
 
 
 def test_holm_matches_the_textbook_example():
@@ -31,24 +32,36 @@ def test_seasons_needed_is_two_thirds_rounded_up():
     assert [seasons_needed(n) for n in (3, 4, 5, 6)] == [2, 3, 4, 4]
 
 
-def _chance_inputs(challenger_is_perfect):
+def test_a_consistently_better_challenger_has_a_small_p_value():
+    rng = np.random.default_rng(3)
+    improvement = rng.normal(50_000, 20_000, 600)
+    assert paired_permutation_p_value(improvement, np.repeat(np.arange(200), 3), permutations=500) < 0.01
+
+
+def test_a_worse_challenger_has_a_large_p_value():
+    rng = np.random.default_rng(3)
+    improvement = rng.normal(-50_000, 20_000, 600)
+    assert paired_permutation_p_value(improvement, np.repeat(np.arange(200), 3), permutations=500) > 0.99
+
+
+def test_identical_models_are_indistinguishable_from_chance():
+    assert paired_permutation_p_value(np.zeros(300), np.arange(300), permutations=500) == pytest.approx(1.0)
+
+
+def test_noise_is_rarely_significant():
+    rng = np.random.default_rng(5)
+    p_values = [paired_permutation_p_value(rng.normal(0, 1, 300), np.arange(300), permutations=200, seed=s)
+                for s in range(200)]
+    assert sum(p < 0.05 for p in p_values) / len(p_values) <= 0.10  # about 5% expected by chance
+
+
+def test_chance_baseline_is_zero_for_identical_predictions():
     rng = np.random.default_rng(3)
     actual = rng.uniform(1e6, 2e7, 400)
-    baseline = actual * rng.uniform(0.5, 1.5, 400)
-    challenger = actual.copy() if challenger_is_perfect else baseline.copy()
+    predictions = actual * rng.uniform(0.5, 1.5, 400)
     seasons = np.repeat(["2020/21", "2021/22", "2022/23", "2023/24"], 100)
-    return actual, baseline, challenger, seasons
-
-
-def test_a_genuinely_better_challenger_beats_shuffled_targets():
-    p, _ = shuffled_target_p_value(*_chance_inputs(True), permutations=500)
-    assert p < 0.01
-
-
-def test_an_identical_challenger_is_indistinguishable_from_chance():
-    p, chance_mean = shuffled_target_p_value(*_chance_inputs(False), permutations=500)
-    assert p == pytest.approx(1.0)
-    assert chance_mean == pytest.approx(0.0)
+    chance = shuffled_target_chance(actual, predictions, predictions.copy(), seasons, permutations=200)
+    assert chance["mean_eur"] == pytest.approx(0.0)
 
 
 def base_result(**overrides):

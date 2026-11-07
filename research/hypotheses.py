@@ -12,7 +12,8 @@ import pandas as pd
 
 from research import config
 from research.experiments import ExperimentRun, normalize_config, run_experiment
-from research.statistics import holm, judge, paired_bootstrap_ci, shuffled_target_p_value
+from research.statistics import (holm, judge, paired_bootstrap_ci, paired_permutation_p_value,
+                                 shuffled_target_chance)
 
 ALL_FEATURES = config.ALLOWED_FEATURES
 WITHOUT_AGE = [f for f in ALL_FEATURES if f != "age_at_season_start"]
@@ -112,8 +113,10 @@ def compare(hypothesis: dict, baseline: ExperimentRun, challenger: ExperimentRun
                            "challenger_mae": float(c_err[mask].mean()),
                            "challenger_won": bool(c_err[mask].mean() < b_err[mask].mean())})
     wins = sum(s["challenger_won"] for s in per_season)
-    p_value, chance_mean = shuffled_target_p_value(
-        actual, b["predicted"].to_numpy(), c["predicted"].to_numpy(), b["season"].to_numpy())
+    players = b["player_id"].to_numpy()
+    p_value = paired_permutation_p_value(improvement, players)
+    chance = shuffled_target_chance(actual, b["predicted"].to_numpy(), c["predicted"].to_numpy(),
+                                    b["season"].to_numpy())
 
     fb, fc = baseline.final_predictions, challenger.final_predictions
     final_b = float(np.abs(fb["predicted"] - fb["actual"]).mean())
@@ -134,13 +137,14 @@ def compare(hypothesis: dict, baseline: ExperimentRun, challenger: ExperimentRun
         "baseline_rmse": float(np.sqrt(((b["predicted"] - b["actual"]) ** 2).mean())),
         "challenger_rmse": float(np.sqrt(((c["predicted"] - c["actual"]) ** 2).mean())),
         "improvement_eur": float(improvement.mean()),
-        "ci_95": list(paired_bootstrap_ci(improvement, b["player_id"].to_numpy())),
+        "ci_95": list(paired_bootstrap_ci(improvement, players)),
         "seasons_won": f"{wins}/{len(per_season)}",
         "seasons_won_count": wins,
         "test_seasons_count": len(per_season),
         "per_season": per_season,
         "p_value": p_value,
-        "chance_mean_improvement_eur": chance_mean,
+        "chance_baseline": {**chance, "note": "Improvement seen when true values are shuffled within "
+                            "each season: what luck and prediction spread alone produce."},
         "rows": int(len(actual)),
         "players": int(b["player_id"].nunique()),
         "final_holdout": {
