@@ -86,10 +86,10 @@ All 206 tests pass and the frontend builds. Every Developer 3 endpoint works on 
 
 ## Milestone 4: brief consistency, documentation and checks
 
-- [ ] **4.1 Brief wording (E6).** Line 5 names the six domestic competitions.
-- [ ] **4.2 README (E7).** Run order (data, train, research, backtest, API, frontend), the smoke demo, the assistant's offline behaviour, and every environment variable.
-- [ ] **4.3 Housekeeping (E7).** Remove the committed `.DS_Store` files and ignore them.
-- [ ] **4.4 End-to-end check.** Run the full test suite, the frontend build and lint, and the demo journey on real data. Record the results below.
+- [x] **4.1 Brief wording (E6).** Line 5 names the six domestic competitions.
+- [x] **4.2 README (E7).** Run order (data, train, research, backtest, API, frontend), the smoke demo, the assistant's offline behaviour, and every environment variable.
+- [x] **4.3 Housekeeping (E7).** Remove the committed `.DS_Store` files and ignore them.
+- [x] **4.4 End-to-end check.** Run the full test suite, the frontend build and lint, and the demo journey on real data. Record the results below.
 
 ## Results
 
@@ -130,3 +130,22 @@ The results are recorded below as each milestone completes.
   - Age band up to 21: MAE €2.50m, and undervalued by €1.28m on average.
   - League GB1: the largest error by league (€2.59m).
   - League ES1: the most biased league.
+
+**Milestone 4 (done).**
+- `project_brief.md` line 5 now names the six domestic leagues.
+- **README:**
+  - The full run order, adding the missing `valuation.prepare_data` step and `recruitment.backtest`.
+  - The smoke demo command.
+  - The assistant's offline behaviour.
+  - Removed the unused `RECRUITMENT_VALUATION_HISTORY_CSV`.
+  - Corrected the routes: window 0–2, plus `/research/allowed` and `/status`.
+- `.DS_Store` files are untracked and now ignored. Fixed the module path in the smoke demo's docstring.
+- **End-to-end check:**
+  - `python -m data.smoke_demo --skip-research-run`: all 15 routes pass on real data, with Ollama stopped.
+  - `pytest`: 230 passed. `next build` and `next lint` both clean.
+
+**Still to do (outside this plan):**
+- A live `POST /research/run` from the UI (skipped so the report isn't rewritten).
+- Clicking through the frontend in a browser.
+- A live Ollama run.
+- Teammates should review the changes to their folders: `valuation/serving.py` (Developer 2), `research/findings.py` and `research/report.py` (Developer 2), and `frontend/` and `backend/routes/assistant.py` (Developer 4).

@@ -2,7 +2,7 @@
 
 Run from the repository root:
 
-    DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib python -m scripts.smoke_demo
+    DYLD_LIBRARY_PATH=/opt/homebrew/opt/libomp/lib python -m data.smoke_demo
 
 The script uses TestClient, so no separate API server is required. It reports
 every route's status and elapsed time and exits non-zero if a route fails.

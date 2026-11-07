@@ -20,14 +20,17 @@ brew install libomp
 export DYLD_LIBRARY_PATH="/opt/homebrew/opt/libomp/lib:$DYLD_LIBRARY_PATH"
 ```
 
-Build the real dataset, model, and research report:
+Build the real dataset, model and research report, in this order:
 
-    python -m data.data_pipeline --download
-    python -m valuation.train_model
-    python -m research.run
+    python -m data.data_pipeline --download   # data/cleaned_players.csv and data/processed/*
+    python -m valuation.prepare_data          # valuation_players.csv (serving) and valuation_training_enriched.csv
+    python -m valuation.train_model           # valuation/saved_model.joblib, chosen on validation MAE
+    python -m research.run                    # research/reports/latest.json and latest.md (H1-H5)
+    python -m recruitment.backtest            # adds R1 (forecasts) and R2 (recommendations) to the report
 
-The data pipeline writes data/cleaned_players.csv and the processed tables.
-Research writes research/reports/latest.json and latest.md.
+Then check every demo route on the real data, without starting a server:
+
+    python -m data.smoke_demo --skip-research-run
 
 ## Configuration
 
@@ -37,14 +40,13 @@ Research writes research/reports/latest.json and latest.md.
 | VALUATION_MODEL_PATH | valuation/saved_model.joblib | Model artifact path |
 | RECRUITMENT_PLAYERS_CSV | data/cleaned_players.csv | Player data override |
 | RECRUITMENT_CLUBS_CSV | data/processed/clubs.csv | Club data override |
-| RECRUITMENT_VALUATION_HISTORY_CSV | pipeline default | Valuation-history override |
 | NEXT_PUBLIC_API_URL | http://localhost:8000 | FastAPI URL used by the frontend |
 | OLLAMA_API_URL | http://localhost:11434 | Local Ollama API base URL |
 | OLLAMA_MODEL | llama3.2:3b | Ollama model used by assistant endpoints |
 | OLLAMA_TIMEOUT_SECONDS | 120 | Maximum wait for an Ollama response |
 
-The frontend always uses the FastAPI backend. The status badge reports **Live
-data** only when Ollama is running and the configured model is installed.
+The frontend always uses the FastAPI backend. The header badge shows whether the
+assistant is using Ollama or its offline templates.
 
 ## Frontend
 
@@ -66,11 +68,11 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 ### Main user flow
 
-1. Open **Player valuation** and search a player to inspect measured stats, value history, error band and 1–3 season forecast.
-2. Use **Club recruitment** to rank targets by position, budget and age.
-3. Use **Custom analysis** to test a hypothetical player profile.
-4. Open **AI research** to compare models and see real/lucky/inconclusive verdicts.
-5. Ask the local Ollama assistant to propose and test a hypothesis using XGBoost by default, with occasional Random Forest runs for diversity.
+1. **AI research:** see every hypothesis (H1–H5, R1, R2) with its real, lucky or inconclusive verdict. Expand one for per-season evidence, error breakdowns, feature importance and limitations, and read the best model's systematic errors.
+2. **Player valuation:** search for a player (accents optional) to see their predicted value and the model behind it, their season-by-season trajectory, a 1–3 season forecast with confidence, and destinations for the next three windows.
+3. **Club recruitment:** choose a club and position to see squad needs and a ranked shortlist with market value and forecast growth.
+4. **Custom analysis:** enter a player who isn't in the data to get a value estimate, forecast and destinations. Add a previous market value if known; without one, a labelled statistics-only model is used.
+5. **Assistant:** ask it to propose and test a hypothesis. This takes about a minute and adds the result to the report.
 
 ### Backend integration
 
@@ -91,7 +93,10 @@ OLLAMA_MODEL=llama3.2:3b
 OLLAMA_TIMEOUT_SECONDS=120
 ```
 
-The status badge shows live data only when Ollama is running and that model is installed. Otherwise it shows demo data and assistant requests return an explicit service-unavailable error; no paid API key is required.
+Ollama is optional. When it isn't running, or the model isn't installed, the
+assistant answers from templates that restate only the supplied numbers
+(`"source": "template"` in the response), so the demo still works. No paid API key
+is required.
 
 Assistant prompts use only backend-supplied measurements and keep measured statistics separate from generated opinion.
 
@@ -114,33 +119,35 @@ uvicorn backend.main:app --reload
 The data build writes `data/cleaned_players.csv` for recruitment and
 `data/processed/valuation_training.csv` for training. Read
 `data/processed/pipeline_report.json` for the filters and data-quality counts, and
-`valuation/saved_model.evaluation.json` for model evaluation. The model uses four
-historical numeric features; current profile categories are excluded.
+`valuation/saved_model.evaluation.json` for model evaluation. Training compares the
+previous-valuation baseline, Random Forest and XGBoost variants and keeps the best on
+validation MAE (currently the previous-valuation baseline). Players are valued from
+their latest row in `data/processed/valuation_players.csv`.
 
-The backend exposes `/players`, `/players/{player_id}`, `/custom-player/analyse`,
-`/assistant/*`, `/positions`, `/clubs`, `/clubs/{club}/needs` and
-`/recommendations`. Assistant text uses only supplied measurements and opinions
-See [validation status](docs/pipeline-validation.md) for tested paths and limitations.
+All routes are listed below. Assistant text uses only supplied measurements and keeps
+opinions separate. See [validation status](docs/pipeline-validation.md) for tested paths and limitations.
 
 ## API routes
 
 Player and custom analysis: GET /players?search=, GET /players/{player_id},
 GET /players/{player_id}/forecast, GET
-/players/{player_id}/destinations?window=0|1|2|3, and POST
+/players/{player_id}/destinations?window=0|1|2, and POST
 /custom-player/analyse.
 
 Recruitment: GET /positions, GET /clubs, GET /clubs/{club}/needs, and POST
 /recommendations.
 
-Research: GET /research/hypotheses, GET /research/experiments, GET
-/research/report, and POST /research/run.
+Research: GET /research/hypotheses, GET /research/allowed, GET
+/research/experiments, GET /research/report, and POST /research/run.
+
+Status: GET /status reports whether the assistant can reach Ollama.
 
 Assistant: POST /assistant/hypotheses, POST /assistant/summary, and POST
 /assistant/scouting-report.
 
 ## Run the application
 
-Install and start Ollama, then download the local model:
+Optionally install and start Ollama, then download the local model:
 
 ```powershell
 ollama pull llama3.2:3b
