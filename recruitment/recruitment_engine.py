@@ -44,6 +44,7 @@ from recruitment import config
 from recruitment.data import current_players, load_players
 from recruitment.scoring import explain, resolve_weights, score_candidates, supported_attributes
 from recruitment.forecasting import Forecaster
+from recruitment.scope import in_scope_players, load_clubs
 from recruitment.valuation import predicted_value
 
 COL = config.COLUMNS
@@ -54,6 +55,7 @@ def recommend_players(
     requirements: dict,
     players: pd.DataFrame | None = None,
     top_n: int = config.DEFAULT_TOP_N,
+    clubs: pd.DataFrame | None = None,
 ) -> dict:
     """Return a ranked shortlist of players that meet `requirements`.
 
@@ -64,7 +66,8 @@ def recommend_players(
     if players is None:
         players = load_players()
 
-    current = current_players(players)
+    # Only players at clubs in the six domestic leagues; `clubs` defaults to the club table.
+    current = in_scope_players(current_players(players), load_clubs() if clubs is None else clubs)
     position_pool = current[current[COL["position"]] == requirements["position"]]
     candidates = filter_candidates(current, requirements)
     candidates = candidates.assign(

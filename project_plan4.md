@@ -17,10 +17,10 @@ Follows [`project_plan3.md`](project_plan3.md). Work happens on `main`, one mile
 
 ## Milestone 1: club recruitment limited to the six domestic leagues
 
-- [ ] **1.1 One definition of scope.** `recruitment.config.LEAGUES` comes from `valuation.features.DOMESTIC_COMPETITIONS`, and a club's league is its latest season's league in `data/processed/clubs.csv`.
-- [ ] **1.2 Club selector.** `GET /clubs` lists only clubs whose latest league is one of the six.
-- [ ] **1.3 Shortlists.** `recommend_players` only considers players whose current club is in those leagues (for example, a player now at Beşiktaş is excluded).
-- [ ] **1.4 Destinations.** Only clubs in those leagues are ranked.
+- [x] **1.1 One definition of scope.** `recruitment.config.LEAGUES` comes from `valuation.features.DOMESTIC_COMPETITIONS`, and a club's league is its latest season's league in `data/processed/clubs.csv`.
+- [x] **1.2 Club selector.** `GET /clubs` lists only clubs whose latest league is one of the six.
+- [x] **1.3 Shortlists.** `recommend_players` only considers players whose current club is in those leagues (for example, a player now at Beşiktaş is excluded).
+- [x] **1.4 Destinations.** Only clubs in those leagues are ranked.
 
 **Accept:**
 - Tests on fixtures with an out-of-scope club.
@@ -68,3 +68,11 @@ Follows [`project_plan3.md`](project_plan3.md). Work happens on `main`, one mile
 ## Results
 
 The results are recorded below as each milestone completes.
+
+**Milestone 1 (done).**
+- `pytest`: 238 passed, 1 failed. The failure is `test_assistant_hypothesis_does_not_return_an_identical_baseline`, which was already failing after Matthew's heuristic-baseline commit `f771d1e`. It's fixed in Milestone 2.
+- **Real data:**
+  - `/clubs` lists 133 clubs, all in ES1, FR1, GB1, L1, NL1 and PO1. Beşiktaş is no longer listed.
+  - Shortlists for Arsenal FC (central midfield, centre-forward and centre-back) contain only players from those leagues. Kökçü, now at Beşiktaş, is excluded.
+  - Destinations for player 592979: 127 clubs, all in those leagues.
+- **Rule:** a club's league is its latest season's league in `clubs.csv`. If the club table has no leagues, or describes none of the players' clubs, nothing is filtered. This keeps synthetic pipeline tests and the sample fixtures working.

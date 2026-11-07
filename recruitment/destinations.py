@@ -6,36 +6,18 @@ fit + 0.15 development fit, each 0-100. Budgets are estimates from past spending
 
 from __future__ import annotations
 
-import os
-from pathlib import Path
-
 import pandas as pd
 
 from recruitment import config
 from recruitment.club_analysis import analyse_club
 from recruitment.data import current_players, load_players
 from recruitment.forecasting import Forecaster
+from recruitment.scope import in_scope_clubs, load_clubs  # noqa: F401 (load_clubs is patched in tests)
 
 COL = config.COLUMNS
 WINDOWS = (0, 1, 2)
 DESTINATION_WEIGHTS = {"affordability": 0.35, "positional_need": 0.30, "profile_fit": 0.20, "development_fit": 0.15}
 NEED_SCORES = {"high": 100, "medium": 65, "none": 20}
-
-
-def load_clubs(path: Path | str | None = None) -> pd.DataFrame:
-    """Load Developer 1's club table, or a clearly-labelled mock until it arrives."""
-    candidate = path or os.environ.get("RECRUITMENT_CLUBS_CSV") or (config.REPO_ROOT / "data" / "processed" / "clubs.csv")
-    if Path(candidate).exists() and Path(candidate).stat().st_size:
-        return pd.read_csv(candidate)
-    players = current_players(load_players())
-    rows = []
-    for club, group in players.groupby(COL["club"]):
-        value = pd.to_numeric(group[COL["market_value"]], errors="coerce").sum()
-        rows.append({"club_name": club, "season_start_year": group[COL["season"]].max(),
-                     "estimated_budget_eur": value * 0.5,
-                     "median_signing_age": group[COL["age"]].median(),
-                     "median_signing_fee_eur": value / max(len(group), 1)})
-    return pd.DataFrame(rows)
 
 
 def recommend_destinations(player_id: int, window: int = 0, players: pd.DataFrame | None = None,
@@ -107,11 +89,12 @@ def rank_clubs(player: dict, value: float, squads: pd.DataFrame, clubs: pd.DataF
 
 
 def recent_clubs(clubs: pd.DataFrame) -> pd.DataFrame:
-    """Each club's latest season row, keeping only clubs seen in the last RECENT_SEASONS seasons."""
+    """Each in-scope club's latest season row, keeping only clubs seen in the last RECENT_SEASONS seasons."""
     if clubs.empty:
         return clubs
-    key = "club_id" if "club_id" in clubs else "club_name"
-    latest = clubs.sort_values("season_start_year").drop_duplicates(key, keep="last")
+    latest = in_scope_clubs(clubs)
+    if latest.empty:
+        return latest
     newest = latest["season_start_year"].max()
     return latest[latest["season_start_year"] > newest - config.RECENT_SEASONS].sort_values("club_name")
 

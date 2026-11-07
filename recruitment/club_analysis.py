@@ -56,9 +56,12 @@ def analyse_club(club: str, players: pd.DataFrame | None = None) -> dict:
     return {"club": club, "positions": positions, "needs": [p["position"] for p in urgent]}
 
 
-def list_clubs(players: pd.DataFrame | None = None) -> list[str]:
-    """Return the clubs available to select (for GET /clubs), sorted by name."""
+def list_clubs(players: pd.DataFrame | None = None, clubs: pd.DataFrame | None = None) -> list[str]:
+    """Clubs available to select (for GET /clubs), sorted: current clubs in the six domestic leagues."""
+    from recruitment.scope import in_scope_players, load_clubs
+
     current = current_players(load_players() if players is None else players)
+    current = in_scope_players(current, load_clubs() if clubs is None else clubs)
     return sorted(str(club) for club in current[COL["club"]].dropna().unique())
 
 

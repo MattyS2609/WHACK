@@ -1,0 +1,4 @@
+club_id,club_name,league,season_start_year,squad_market_value_eur,estimated_budget_eur,budget_method,median_signing_age,median_signing_fee_eur,signings_count,positions_signed
+1,Northbridge FC,GB1,2024,250000000,30000000,fixture,25,8000000,4,
+2,Southport United,GB1,2024,180000000,20000000,fixture,24,5000000,3,
+3,Eastgate Athletic,GB1,2024,120000000,10000000,fixture,26,3000000,2,
