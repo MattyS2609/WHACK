@@ -69,19 +69,22 @@ def recommend_destinations(player_id: int, window: int = 0, players: pd.DataFram
             "destinations": rank_clubs(profile, value, active, load_clubs() if clubs is None else clubs)}
 
 
-def rank_clubs(player: dict, value: float, squads: pd.DataFrame, clubs: pd.DataFrame) -> list[dict]:
+def rank_clubs(player: dict, value: float, squads: pd.DataFrame, clubs: pd.DataFrame,
+               analyses: dict | None = None) -> list[dict]:
     """Score every recently active club for one player profile, best first.
 
     `player` needs `position` and `age`; its `club` (if any) is excluded. `squads`
-    holds current players, used for each club's positional need.
+    holds current players, used for each club's positional need. Pass the same
+    `analyses` dict across calls to reuse club analyses.
     """
+    analyses = {} if analyses is None else analyses
     destinations = []
     for club in recent_clubs(clubs).to_dict("records"):
         name = str(club["club_name"])
         if name == str(player.get("club")):
             continue
         budget = _number(club.get("estimated_budget_eur"))
-        need_score, need_reason = _need(name, player["position"], squads)
+        need_score, need_reason = _need(name, player["position"], squads, analyses)
         signing_age = _number(club.get("median_signing_age"))
         scores = {
             "affordability": min(100.0, budget / value * 100) if value > 0 else 0.0,
@@ -113,9 +116,11 @@ def recent_clubs(clubs: pd.DataFrame) -> pd.DataFrame:
     return latest[latest["season_start_year"] > newest - config.RECENT_SEASONS].sort_values("club_name")
 
 
-def _need(club: str, position: str, squads: pd.DataFrame) -> tuple[float, str]:
+def _need(club: str, position: str, squads: pd.DataFrame, analyses: dict) -> tuple[float, str]:
     try:
-        analysis = analyse_club(club, squads)
+        if club not in analyses:
+            analyses[club] = analyse_club(club, squads)
+        analysis = analyses[club]
         row = next(item for item in analysis["positions"] if item["position"] == position)
     except (ValueError, StopIteration):
         return 0.0, "no squad-need data available"

@@ -43,7 +43,7 @@ def analyse_custom_profile(profile: dict, players: pd.DataFrame | None = None,
     squads = current_players(players)
     person = {"position": position, "age": age, "club": profile.get("club")}
     medians = {item["seasons_ahead"]: float(item["median"]) for item in forecast["forecasts"]}
-    destinations = []
+    destinations, analyses = [], {}
     for window in WINDOWS:
         window_value = value if window == 0 else medians.get(window)
         if window_value is None:
@@ -51,7 +51,7 @@ def analyse_custom_profile(profile: dict, players: pd.DataFrame | None = None,
                                  "reason": f"No forecast {window} seasons ahead", "destinations": []})
             continue
         destinations.append({"window": window, "currency": config.CURRENCY, "status": "ok",
-                             "destinations": rank_clubs(person, window_value, squads, clubs)})
+                             "destinations": rank_clubs(person, window_value, squads, clubs, analyses)})
     return {"forecast": forecast, "destinations": destinations}
 
 
