@@ -69,9 +69,9 @@ def recommendations(request: RecommendationRequest, players: pd.DataFrame = Depe
 
 
 @router.get("/players/{player_id}/forecast")
-def player_forecast(player_id: int) -> dict:
+def player_forecast(player_id: int, players: pd.DataFrame = Depends(get_players)) -> dict:
     try:
-        return forecast_player_value(player_id)
+        return forecast_player_value(player_id, players=players)
     except ValueError as error:
         raise HTTPException(status_code=404, detail=str(error)) from error
 
