@@ -65,6 +65,20 @@ def test_recommendations_accepts_optional_fields(client):
     assert body["ignored_attributes"] == ["interceptions"]
 
 
+def test_player_forecast_endpoint_returns_forecast_shape(client):
+    response = client.get("/players/19/forecast")
+
+    assert response.status_code == 200
+    assert response.json()["player_id"] == 19
+    assert response.json()["forecasts"][0]["low"] <= response.json()["forecasts"][0]["high"]
+
+
+def test_player_destinations_endpoint_validates_window(client):
+    response = client.get("/players/19/destinations?window=3")
+
+    assert response.status_code == 422
+
+
 def test_unknown_position_is_422_with_valid_options(client):
     response = client.post("/recommendations", json={**DM_REQUEST, "position": "Defensive Midfielder"})
 

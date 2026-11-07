@@ -15,6 +15,8 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | `recommend_players()`: filtering, scoring, ranking | Built and tested |
 | `strengths` / `weaknesses` and raw `stats` in each recommendation | Built and tested |
 | `analyse_club()`, `list_clubs()` | Built and tested |
+| `forecast_player_value()`, `recommend_destinations()` | Built and tested; use mock fallbacks until Developer 1's tables arrive |
+| Forecast/recommendation backtests | Built and tested; returns Developer 2 hypothesis result shape |
 | API endpoints (`backend/routes/recruitment.py`) | Built and tested |
 | Real data and real valuation model | Mapped to Developer 1's schema; not yet run on real data (no rows yet). Falls back to sample data and market value until both exist |
 
@@ -100,6 +102,25 @@ Output (all values are plain JSON-safe types):
 ### `list_clubs(players=None) -> list[str]`
 
 Sorted club names from each player's latest season, for the club selector.
+
+### `forecast_player_value(player_id, horizons=(1, 2, 3)) -> dict`
+
+Returns current value, median/10th/90th percentile future values, comparable count,
+confidence (`low`, `medium`, or `high`) and evidence. Comparables are same-position
+player-seasons matched on age, value, value change and performance change; a future
+value is joined only when it is strictly after that historical season cutoff.
+Thin history produces wider intervals and reduced confidence.
+
+### `recommend_destinations(player_id, window=0) -> dict`
+
+Ranks clubs using estimated budget affordability, the positional need from
+`analyse_club()`, recruitment median-age fit and development fit. `window` 1 or 2
+uses the corresponding forecast median as the estimated player value. Every result
+includes the numeric score components and plain-English reasons.
+
+`RECRUITMENT_CLUBS_CSV` and `RECRUITMENT_VALUATION_HISTORY_CSV` can point at
+Developer 1's delivered tables. Until then, the destination module creates an
+explicit in-memory mock club table from the sample data.
 
 ## Developer 1: data
 
