@@ -1,0 +1,121 @@
+[
+  {
+    "id": "R1-forecast",
+    "question": "Do similar-player forecasts predict value 1 season(s) ahead more accurately than assuming it stays the same?",
+    "baseline": {
+      "model": "value_unchanged",
+      "horizon": 1
+    },
+    "challenger": {
+      "model": "similar_player_seasons",
+      "horizon": 1
+    },
+    "baseline_label": "the unchanged-value baseline",
+    "challenger_label": "similar-player forecasts",
+    "metric": "mae",
+    "baseline_mae": 3981232.1244708844,
+    "challenger_mae": 3661998.055142432,
+    "submitted_by": "recruitment",
+    "improvement_eur": 319234.0693284521,
+    "ci_95": [
+      279348.5291210098,
+      359992.931700483
+    ],
+    "p_value": 0.0004997501249375312,
+    "p_adjusted": 0.0004997501249375312,
+    "seasons_won": "4/4",
+    "seasons_won_count": 4,
+    "test_seasons_count": 4,
+    "seasons_needed": 3,
+    "per_season": {
+      "2020/21": {
+        "improvement_eur": 224739.01696389736,
+        "rows": 2299
+      },
+      "2021/22": {
+        "improvement_eur": 357334.71074380167,
+        "rows": 2178
+      },
+      "2022/23": {
+        "improvement_eur": 303813.7576041179,
+        "rows": 2137
+      },
+      "2023/24": {
+        "improvement_eur": 397849.0832157969,
+        "rows": 2127
+      }
+    },
+    "rows": 8741,
+    "players": 3819,
+    "as_of_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ],
+    "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
+    "verdict": "real",
+    "outcome": "challenger_better",
+    "explanation": "Real: similar-player forecasts beat the unchanged-value baseline by \u20ac319k per prediction on average (95% CI \u20ac279k to \u20ac360k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.000 across 1 hypotheses)."
+  },
+  {
+    "id": "R2-recommendations",
+    "question": "Do recommended players gain more value over the next season than same-position players at a similar price?",
+    "baseline": {
+      "model": "same_position_price_peers",
+      "price_band": [
+        0.75,
+        1.25
+      ]
+    },
+    "challenger": {
+      "model": "recommendation_score",
+      "top_n_per_position": 5
+    },
+    "baseline_label": "same-position price peers",
+    "challenger_label": "recommended players",
+    "metric": "value_gain_eur",
+    "submitted_by": "recruitment",
+    "improvement_eur": 635962.9712977766,
+    "ci_95": [
+      -907411.0732165399,
+      2279926.7471629134
+    ],
+    "p_value": 0.2158920539730135,
+    "p_adjusted": 0.2158920539730135,
+    "seasons_won": "3/4",
+    "seasons_won_count": 3,
+    "test_seasons_count": 4,
+    "seasons_needed": 3,
+    "per_season": {
+      "2020/21": {
+        "improvement_eur": -48893.450970136306,
+        "rows": 63
+      },
+      "2021/22": {
+        "improvement_eur": 871946.6525555266,
+        "rows": 63
+      },
+      "2022/23": {
+        "improvement_eur": 142902.00488374016,
+        "rows": 60
+      },
+      "2023/24": {
+        "improvement_eur": 1569231.3691765252,
+        "rows": 62
+      }
+    },
+    "rows": 248,
+    "players": 184,
+    "as_of_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ],
+    "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
+    "verdict": "lucky",
+    "outcome": "no_clear_difference",
+    "explanation": "Lucky: recommended players looked better than same-position price peers by \u20ac636k on average, but the 95% CI -\u20ac907k to \u20ac2.28m includes zero or less; after correcting for 1 hypotheses it is not significant (adjusted p = 0.216)."
+  }
+]
