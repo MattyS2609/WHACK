@@ -23,6 +23,9 @@ extracts the other upstream tables for completeness. Transfer fees are not used.
 | `data/processed/filtered_appearances.csv` | Deduplicated appearances in allowed competitions and stages |
 | `data/processed/filtered_games.csv` | Games represented by those appearances |
 | `data/processed/pipeline_report.json` | Applied filters, output counts and missing-value counts |
+| `data/processed/valuation_history.csv` | Every valid historical player valuation, with the valuation's club ID |
+| `data/processed/transfers.csv` | Cleaned transfer facts and fees, kept separate from market valuations |
+| `data/processed/clubs.csv` | Club-season squad values and pre-season recruitment profile |
 
 Override locations using `--raw-dir`, `--output` and `--processed-dir`. When using
 custom output locations, pass the generated training CSV via `--data` to training.
@@ -71,6 +74,41 @@ its historical valuation can predate the end of the feature window.
 | `total_filtered_appearances` | Player's count across the whole snapshot |
 | `appearances_at_cutoff` | Cumulative count through this season |
 | `feature_cutoff_date` | June 30 at the end of the feature season |
+| `club_id_at_season` | Club for which the player made the most filtered appearances in that season |
+| `club_name_at_season` | Display name for `club_id_at_season`; identity joins use the ID |
+| `league` | The club's domestic competition code from the clubs table at that snapshot |
+| `seasons_available` | Number of filtered player-seasons available through this row's season |
+| `valuations_available` | Number of valid valuation observations dated on or before this row's feature cutoff |
+
+## Club and transfer outputs
+
+`data/processed/valuation_history.csv` has one row per valid source valuation:
+`player_id`, `date`, `market_value_in_eur`, and `club_id`. It is a historical
+observation table and is not joined to transfer fees.
+
+`data/processed/transfers.csv` has cleaned source facts:
+`player_id`, `date`, `from_club_id`, `to_club_id`, and `fee_eur`. Missing fees
+remain empty; zero means a recorded free transfer.
+
+`data/processed/clubs.csv` has one row per club and season represented by the
+filtered player-season assignments:
+
+| Column | Meaning |
+| --- | --- |
+| `club_id`, `club_name`, `league` | Club identity and domestic competition code |
+| `season_start_year` | Starting calendar year for the July–June season |
+| `squad_market_value_eur` | Sum of player valuations aligned on or before that season's end |
+| `estimated_budget_eur` | Sum of known incoming fees in the prior three seasons divided by three |
+| `budget_method` | Explicit method and missing-fee rule for the estimate |
+| `median_signing_age` | Median age at transfer date for prior-three-season incoming signings with a known birth date |
+| `median_signing_fee_eur` | Median known fee for prior-three-season incoming signings |
+| `signings_count` | Count of prior-three-season incoming transfer rows, including unknown fees |
+| `positions_signed` | Pipe-separated distinct source position labels in those signings |
+
+Club budgets and profiles use only transfers dated before July 1 of the row's
+season. Unknown fees are excluded from fee sums and medians, never converted to
+zero. A missing budget means there were no known fees in the three-season
+window.
 
 ## Valuation meanings must remain separate
 

@@ -1,13 +1,9 @@
-# Generated cleaned dataset
-cleaned_players.csv
-
 # Downloaded upstream dataset
 raw/*
 !raw/.gitkeep
 
-# Generated intermediate tables
-processed/*
-!processed/.gitkeep
+# Large derived appearance detail; regenerate locally when needed
+processed/filtered_appearances.csv
 
 # Local archive and temporary pipeline files
 *.zip
