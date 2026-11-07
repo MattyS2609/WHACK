@@ -43,7 +43,7 @@ import pandas as pd
 from recruitment import config
 from recruitment.data import current_players, load_players
 from recruitment.scoring import explain, resolve_weights, score_candidates, supported_attributes
-from recruitment.forecasting import forecast_player_value
+from recruitment.forecasting import Forecaster
 from recruitment.valuation import predicted_value
 
 COL = config.COLUMNS
@@ -71,9 +71,10 @@ def recommend_players(
         predicted_value=[predicted_value(p) for p in candidates.to_dict("records")]
     )
     candidates = candidates[candidates["predicted_value"] <= requirements["budget"]]
+    forecaster = _forecaster(players)
     candidates = candidates.assign(
         forecast_growth_pct=[
-            _forecast_growth(p, players) for p in candidates.to_dict("records")
+            _forecast_growth(p, forecaster) for p in candidates.to_dict("records")
         ]
     )
 
@@ -138,15 +139,26 @@ def _to_recommendation(player: dict, requirements: dict) -> dict:
     }
 
 
-def _forecast_growth(player: dict, players: pd.DataFrame) -> float:
-    """Use forecast growth as the development signal when historical data permits it."""
+def _forecaster(players: pd.DataFrame) -> Forecaster | None:
+    """One forecaster per request, so the player table is prepared once, not per candidate."""
     try:
-        forecast = forecast_player_value(int(player[COL["player_id"]]), horizons=(1,), players=players)
-        next_value = forecast["forecasts"][0]["median"]
-        current = max(float(player[COL["market_value"]]), 1.0)
-        return max(-100.0, min(100.0, (next_value / current - 1) * 100))
+        return Forecaster(players)
+    except ValueError:  # table lacks forecasting columns
+        return None
+
+
+def _forecast_growth(player: dict, forecaster: Forecaster | None) -> float:
+    """One-season forecast growth (%) as the development signal; 0 when no forecast is possible."""
+    if forecaster is None:
+        return 0.0
+    try:
+        forecast = forecaster.forecast(int(player[COL["player_id"]]), horizons=(1,))
     except (KeyError, TypeError, ValueError):
         return 0.0
+    if not forecast["forecasts"]:
+        return 0.0
+    current = max(float(forecast["current_value"]), 1.0)
+    return max(-100.0, min(100.0, (forecast["forecasts"][0]["median"] / current - 1) * 100))
 
 
 def _stats(player: dict) -> dict:

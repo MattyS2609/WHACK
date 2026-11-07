@@ -28,6 +28,8 @@ def backtest_forecasts(
             continue
         current = cutoff[(cutoff["player_id"] == player_id) & (cutoff["season"] == as_of_season)].iloc[-1]
         result = forecast_player_value(int(player_id), horizons=(horizon,), players=cutoff)
+        if not result["forecasts"]:
+            continue
         predicted = result["forecasts"][0]["median"]
         errors.append((abs(float(actual.iloc[0]) - predicted), abs(float(actual.iloc[0]) - float(current["value"]))))
     if not errors:
