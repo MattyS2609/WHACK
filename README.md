@@ -4,7 +4,7 @@ Football scouting and recruitment intelligence platform.
 
 ## Frontend
 
-The Next.js demo lives in [`frontend/`](./frontend). It currently uses typed mock responses from [`frontend/lib/api.ts`](./frontend/lib/api.ts), so the end-to-end recruitment journey works before the FastAPI modules are connected.
+The Next.js demo lives in [`frontend/`](./frontend). It uses the typed adapter in [`frontend/lib/api.ts`](./frontend/lib/api.ts), with mock responses enabled by default so the four dashboard views work offline.
 
 ```bash
 cd frontend
@@ -14,17 +14,23 @@ npm run dev
 
 Open `http://localhost:3000`.
 
+To use the FastAPI routes instead of mocks, create `frontend/.env.local`:
+
+```env
+NEXT_PUBLIC_MOCK_MODE=false
+NEXT_PUBLIC_API_URL=http://localhost:8000
+```
+
 ### Demo flow
 
-1. Pick a club from the workspace header.
-2. Open **Recruitment brief** and set a position, budget, age ceiling, and preferred attributes.
-3. Review ranked recommendations on **Overview**.
-4. Open a player for measured statistics, strengths, watch-outs, and a data-grounded scouting report.
-5. Add players to **Compare** for a side-by-side decision view.
+1. Open **Player valuation** and search a player to inspect measured stats, value history, error band and 1–3 season forecast.
+2. Use **Club recruitment** to rank targets by position, budget and age.
+3. Use **Custom analysis** to test a hypothetical player profile.
+4. Open **AI research** to compare models and see real/lucky/inconclusive verdicts.
 
 ### Backend integration
 
-The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `PlayerStats`, `fetchRecommendations`, and `generateScoutingReport` in `frontend/lib/api.ts`. Replace the mock implementations with calls to the FastAPI backend while preserving these shapes.
+The frontend integration contract is represented by `RecruitmentRequest`, `Player`, `fetchRecommendations`, `getPlayer`, `analyseCustomPlayer`, and `fetchResearch` in `frontend/lib/api.ts`. Set `NEXT_PUBLIC_MOCK_MODE=false` to call the FastAPI backend.
 
 The report prompt must pass only backend-supplied player fields and should keep measured statistics separate from generated opinion. The current mock report follows the same constraint: it interpolates supplied statistics and labels conclusions as fit, strengths, weaknesses, value, and risk rather than inventing new metrics.
 
@@ -49,7 +55,9 @@ The data build writes `data/cleaned_players.csv` for recruitment and
 `valuation/saved_model.evaluation.json` for model evaluation. The model uses four
 historical numeric features; current profile categories are excluded.
 
-The backend exposes `/positions`, `/clubs`, `/clubs/{club}/needs` and
-`/recommendations`. The frontend above remains a mock demonstration and still needs
-an adapter for the backend's request/response fields and position labels.
+The backend exposes `/players`, `/players/{player_id}`, `/custom-player/analyse`,
+`/assistant/*`, `/positions`, `/clubs`, `/clubs/{club}/needs` and
+`/recommendations`. Assistant text uses only supplied measurements and opinions
+are labelled separately; provide any production LLM key through an environment
+variable and never commit it.
 See [validation status](docs/pipeline-validation.md) for tested paths and limitations.
