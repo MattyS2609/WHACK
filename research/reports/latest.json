@@ -1,4 +1,5 @@
 {
+  "generated_at": "2026-11-07T22:58:51+00:00",
   "generated_at": "2026-11-07T22:56:12+00:00",
   "question": "How accurately can historical player performance and market-value trajectories predict current and future football player valuations?",
   "data": {
@@ -680,14 +681,13 @@
         ]
       },
       "challenger": {
-        "model": "xgboost",
+        "model": "random_forest",
         "features": [
           "age_at_season_start"
         ],
         "hyperparameters": {
-          "learning_rate": 0.05,
           "log_target": false,
-          "max_depth": 4,
+          "min_samples_leaf": 2,
           "n_estimators": 100
         },
         "position_specific": false,
@@ -700,17 +700,17 @@
         ]
       },
       "baseline_label": "the previous-valuation baseline",
-      "challenger_label": "XGBoost (1 features)",
+      "challenger_label": "Random Forest (1 features)",
       "baseline_experiment": "exp-a40e22ab5d",
-      "challenger_experiment": "exp-502d85fd72",
+      "challenger_experiment": "exp-4fa7445392",
       "baseline_mae": 1539321.9507408498,
-      "challenger_mae": 8751675.509505937,
+      "challenger_mae": 8748614.396285813,
       "baseline_rmse": 3191682.13783924,
-      "challenger_rmse": 15779431.712066302,
-      "improvement_eur": -7212353.558765087,
+      "challenger_rmse": 15780658.02823137,
+      "improvement_eur": -7209292.445544965,
       "ci_95": [
-        -7634725.098781241,
-        -6820270.25607327
+        -7631929.250225861,
+        -6817514.947097169
       ],
       "seasons_won": "0/4",
       "seasons_won_count": 0,
@@ -719,32 +719,32 @@
         {
           "season": "2020/21",
           "baseline_mae": 1296918.5236768802,
-          "challenger_mae": 7888290.928599408,
+          "challenger_mae": 7886283.909361637,
           "challenger_won": false
         },
         {
           "season": "2021/22",
           "baseline_mae": 1502159.5703874184,
-          "challenger_mae": 8314281.511339663,
+          "challenger_mae": 8310250.688079243,
           "challenger_won": false
         },
         {
           "season": "2022/23",
           "baseline_mae": 1681174.4560838034,
-          "challenger_mae": 9117117.134745166,
+          "challenger_mae": 9113808.482540097,
           "challenger_won": false
         },
         {
           "season": "2023/24",
           "baseline_mae": 1737073.9910313901,
-          "challenger_mae": 9968222.843918161,
+          "challenger_mae": 9965213.330661435,
           "challenger_won": false
         }
       ],
       "p_value": 1.0,
       "chance_baseline": {
-        "mean_eur": 3704279.598995615,
-        "p95_eur": 3822614.164792464,
+        "mean_eur": 3706123.2216534885,
+        "p95_eur": 3824471.9009915437,
         "note": "Improvement seen when true values are shuffled within each season: what luck and prediction spread alone produce."
       },
       "rows": 10191,
@@ -752,8 +752,8 @@
       "final_holdout": {
         "season": "2024/25",
         "baseline_mae": 1730744.1503644036,
-        "challenger_mae": 9658304.896144994,
-        "improvement_eur": -7927560.74578059,
+        "challenger_mae": 9649871.969819348,
+        "improvement_eur": -7919127.819454945,
         "note": "Confirmation only; never used for the verdict or any model choice."
       },
       "p_adjusted": 1.0,
@@ -1356,6 +1356,69 @@
         "players": 2607,
         "mae_eur": 9658304.896144994,
         "rmse_eur": 17862082.906926226,
+        "note": "Reported for confirmation only; never used to choose models or verdicts."
+      }
+    },
+    {
+      "id": "exp-4fa7445392",
+      "label": "Random Forest (1 features)",
+      "config": {
+        "model": "random_forest",
+        "features": [
+          "age_at_season_start"
+        ],
+        "hyperparameters": {
+          "log_target": false,
+          "min_samples_leaf": 2,
+          "n_estimators": 100
+        },
+        "position_specific": false,
+        "train_seasons": "all",
+        "test_seasons": [
+          "2020/21",
+          "2021/22",
+          "2022/23",
+          "2023/24"
+        ]
+      },
+      "walk_forward": {
+        "rows": 10191,
+        "players": 4515,
+        "mae_eur": 8748614.396285813,
+        "rmse_eur": 15780658.02823137,
+        "per_season": {
+          "2020/21": {
+            "rows": 2872,
+            "players": 2872,
+            "mae_eur": 7886283.909361637,
+            "rmse_eur": 13761424.323025985
+          },
+          "2021/22": {
+            "rows": 2607,
+            "players": 2607,
+            "mae_eur": 8310250.688079243,
+            "rmse_eur": 14513809.843195437
+          },
+          "2022/23": {
+            "rows": 2482,
+            "players": 2482,
+            "mae_eur": 9113808.482540097,
+            "rmse_eur": 16644265.860337304
+          },
+          "2023/24": {
+            "rows": 2230,
+            "players": 2230,
+            "mae_eur": 9965213.330661435,
+            "rmse_eur": 18427014.823510975
+          }
+        }
+      },
+      "final_holdout": {
+        "season": "2024/25",
+        "rows": 2607,
+        "players": 2607,
+        "mae_eur": 9649871.969819348,
+        "rmse_eur": 17840014.07214439,
         "note": "Reported for confirmation only; never used to choose models or verdicts."
       }
     }

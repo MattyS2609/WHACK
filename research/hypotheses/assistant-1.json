@@ -17,14 +17,13 @@
     ]
   },
   "challenger": {
-    "model": "xgboost",
+    "model": "random_forest",
     "features": [
       "age_at_season_start"
     ],
     "hyperparameters": {
-      "learning_rate": 0.05,
       "log_target": false,
-      "max_depth": 4,
+      "min_samples_leaf": 2,
       "n_estimators": 100
     },
     "position_specific": false,
