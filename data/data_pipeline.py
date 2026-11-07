@@ -4,14 +4,24 @@ from __future__ import annotations
 import argparse
 import gzip
 import io
+import re
+import tempfile
 import urllib.request
 from pathlib import Path
 from typing import Iterable
+from zipfile import ZipFile
 
 import pandas as pd
 
 DATA_BASE_URL = "https://pub-e682421888d945d684bcae889b0ec20.r2.dev/data"
-TABLES = ("players", "appearances", "player_valuations", "transfers")
+ARCHIVE_URL = f"{DATA_BASE_URL}/transfermarkt-datasets.zip"
+TABLES = (
+    "competitions", "clubs", "players", "games", "appearances",
+    "player_valuations", "club_games", "game_events", "game_lineups",
+    "transfers", "countries", "national_teams",
+)
+ALLOWED_COMPETITIONS = {"L1", "ES1", "GB1", "FR1", "NL1", "PO1", "CL", "EL", "USC", "FIWC", "EURO"}
+KNOCKOUT_COMPETITIONS = {"FIWC", "EURO"}
 
 
 def _source_path(raw_dir: Path, table: str) -> Path:
@@ -27,16 +37,40 @@ def _source_path(raw_dir: Path, table: str) -> Path:
 
 
 def download_tables(raw_dir: Path, tables: Iterable[str] = TABLES) -> None:
-    """Download compressed source tables into raw_dir."""
+    """Download selected compressed source tables from the public archive."""
     raw_dir.mkdir(parents=True, exist_ok=True)
-    for table in tables:
-        destination = raw_dir / f"{table}.csv.gz"
-        request = urllib.request.Request(
-            f"{DATA_BASE_URL}/{table}.csv.gz",
-            headers={"User-Agent": "whack-data-pipeline/1.0"},
-        )
-        with urllib.request.urlopen(request) as response, destination.open("wb") as output:
-            output.write(response.read())
+    tables = tuple(tables)
+    with tempfile.NamedTemporaryFile(suffix=".zip") as archive:
+        start = 0
+        chunk_size = 1024 * 1024
+        total = None
+        while total is None or start < total:
+            end = start + chunk_size - 1
+            request = urllib.request.Request(
+                ARCHIVE_URL,
+                headers={
+                    "Range": f"bytes={start}-{end}",
+                    "User-Agent": "whack-data-pipeline/1.0",
+                },
+            )
+            with urllib.request.urlopen(request) as response:
+                content_range = response.headers.get("Content-Range", "")
+                match = re.search(r"/(\\d+)$", content_range)
+                if match:
+                    total = int(match.group(1))
+                chunk = response.read()
+            if not chunk:
+                raise RuntimeError("The upstream archive returned an empty response.")
+            archive.write(chunk)
+            start += len(chunk)
+        archive.flush()
+        with ZipFile(archive.name) as source:
+            available = {Path(name).name: name for name in source.namelist()}
+            for table in tables:
+                member = f"{table}.csv.gz"
+                if member not in available:
+                    raise FileNotFoundError(f"{member} is not present in the upstream archive")
+                (raw_dir / member).write_bytes(source.read(available[member]))
 
 
 def read_table(raw_dir: Path, table: str) -> pd.DataFrame:
@@ -94,6 +128,31 @@ def _clean_players(players: pd.DataFrame) -> pd.DataFrame:
     return players[keep]
 
 
+def _filter_appearances(appearances: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """Keep requested competitions and only post-R16 FIWC/EURO matches."""
+    _require_columns(appearances, "appearances", ("game_id", "player_id"))
+    _require_columns(games, "games", ("game_id", "competition_id", "round"))
+    games = games[["game_id", "competition_id", "round"]].drop_duplicates("game_id")
+    appearance_columns = [
+        column for column in appearances.columns if column not in {"competition_id", "round"}
+    ]
+    filtered = appearances[appearance_columns].merge(
+        games, on="game_id", how="inner", validate="many_to_one"
+    )
+    filtered["competition_id"] = filtered["competition_id"].astype("string").str.upper()
+    filtered["round_normalized"] = filtered["round"].astype("string").str.lower()
+    is_allowed = filtered["competition_id"].isin(ALLOWED_COMPETITIONS)
+    is_post_round_of_16 = (
+        ~filtered["competition_id"].isin(KNOCKOUT_COMPETITIONS)
+        | filtered["round_normalized"].str.contains(
+            "quarter|semi|final", regex=True, na=False
+        )
+    )
+    return filtered.loc[is_allowed & is_post_round_of_16].drop(
+        columns=["round_normalized"]
+    )
+
+
 def _aggregate_appearances(appearances: pd.DataFrame) -> pd.DataFrame:
     required = ("player_id", "date", "minutes_played", "goals", "assists")
     _require_columns(appearances, "appearances", required)
@@ -108,6 +167,10 @@ def _aggregate_appearances(appearances: pd.DataFrame) -> pd.DataFrame:
     appearances["season"] = _season(appearances["date"])
     appearances = appearances.dropna(subset=["player_id", "season"])
     grouped = appearances.groupby(["player_id", "season"], as_index=False)[numeric].sum()
+    appearance_counts = (
+        appearances.groupby("player_id").size().rename("total_filtered_appearances")
+    )
+    grouped = grouped.merge(appearance_counts, on="player_id", how="left")
     grouped["goals_per_90"] = (
         grouped["goals"] / grouped["minutes_played"] * 90
     ).where(grouped["minutes_played"] > 0)
@@ -129,10 +192,10 @@ def _historical_values(values: pd.DataFrame, seasons: pd.DataFrame) -> pd.DataFr
         values["market_value_in_eur"], errors="coerce"
     )
     values = values.dropna(subset=["player_id", "date", "market_value_in_eur"])
-    values = values.sort_values(["player_id", "date"])
+    values = values.sort_values(["date", "player_id"])
     requested = seasons[["player_id", "season"]].drop_duplicates().copy()
     requested["season_end"] = _season_end(requested["season"])
-    requested = requested.sort_values(["player_id", "season_end"])
+    requested = requested.sort_values(["season_end", "player_id"])
     aligned = pd.merge_asof(
         requested,
         values[["player_id", "date", "market_value_in_eur"]],
@@ -149,10 +212,24 @@ def _historical_values(values: pd.DataFrame, seasons: pd.DataFrame) -> pd.DataFr
 def build_dataset(
     raw_dir: Path = Path("data/raw"),
     output: Path = Path("data/cleaned_players.csv"),
+    processed_dir: Path = Path("data/processed"),
+    minimum_appearances: int = 20,
 ) -> pd.DataFrame:
-    """Build and write one row per player-season, returning the resulting frame."""
+    """Build the filtered player-season dataset and return it."""
     players = _clean_players(read_table(raw_dir, "players"))
-    performance = _aggregate_appearances(read_table(raw_dir, "appearances"))
+    filtered_appearances = _filter_appearances(
+        read_table(raw_dir, "appearances"), read_table(raw_dir, "games")
+    )
+    processed_dir.mkdir(parents=True, exist_ok=True)
+    filtered_appearances.to_csv(processed_dir / "filtered_appearances.csv", index=False)
+    filtered_games = filtered_appearances[
+        ["game_id", "competition_id", "round"]
+    ].drop_duplicates()
+    filtered_games.to_csv(processed_dir / "filtered_games.csv", index=False)
+    performance = _aggregate_appearances(filtered_appearances)
+    eligible_ids = performance.loc[
+        performance["total_filtered_appearances"] >= minimum_appearances, "player_id"
+    ].unique()
     values = _historical_values(read_table(raw_dir, "player_valuations"), performance)
     result = performance.merge(
         players, on="player_id", how="left", validate="many_to_one"
@@ -168,9 +245,11 @@ def build_dataset(
         - pd.to_datetime(result["date_of_birth"], errors="coerce").dt.year
     ).astype("Int64")
     result = result.sort_values(["season_start_year", "player_id"]).reset_index(drop=True)
+    result.to_csv(processed_dir / "player_season.csv", index=False)
+    cleaned = result[result["player_id"].isin(eligible_ids)].copy()
     output.parent.mkdir(parents=True, exist_ok=True)
-    result.to_csv(output, index=False)
-    return result
+    cleaned.to_csv(output, index=False)
+    return cleaned
 
 
 def main() -> None:
@@ -180,10 +259,14 @@ def main() -> None:
     )
     parser.add_argument("--raw-dir", type=Path, default=Path("data/raw"))
     parser.add_argument("--output", type=Path, default=Path("data/cleaned_players.csv"))
+    parser.add_argument("--processed-dir", type=Path, default=Path("data/processed"))
+    parser.add_argument("--minimum-appearances", type=int, default=20)
     args = parser.parse_args()
     if args.download:
         download_tables(args.raw_dir)
-    dataset = build_dataset(args.raw_dir, args.output)
+    dataset = build_dataset(
+        args.raw_dir, args.output, args.processed_dir, args.minimum_appearances
+    )
     print(f"Wrote {len(dataset):,} player-season rows to {args.output}")
 
 

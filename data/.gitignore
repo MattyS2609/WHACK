@@ -1,0 +1,15 @@
+# Generated cleaned dataset
+cleaned_players.csv
+
+# Downloaded upstream dataset
+raw/*
+!raw/.gitkeep
+
+# Generated intermediate tables
+processed/*
+!processed/.gitkeep
+
+# Local archive and temporary pipeline files
+*.zip
+*.tmp
+*.part
