@@ -168,17 +168,25 @@ This turns the application from a simple valuation tool into an experimental res
 
 ## 6. Data Scope and Quality
 
-The dataset is restricted to players from Europe's top five leagues:
+The dataset is restricted to players from these six available domestic
+competitions:
 
 - Premier League
 - La Liga
 - Bundesliga
-- Serie A
 - Ligue 1
+- Eredivisie
+- Primeira Liga
+
+The dataset also retains the agreed continental and international competitions
+CL, EL, USC, FIWC and EURO for cross-competition context. For FIWC and EURO,
+only quarter-finals, semi-finals and finals are included.
 
 The system uses only statistics and attributes actually available in the dataset.
 
-It does not assume access to minutes played, matches started or other unavailable information.
+The dataset includes minutes played where the source provides it. Missing or
+invalid minutes remain unknown; the system does not infer them or treat them as
+observed zeroes.
 
 Data preprocessing includes:
 - Handling missing statistical values.

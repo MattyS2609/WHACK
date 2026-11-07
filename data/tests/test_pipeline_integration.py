@@ -36,6 +36,7 @@ def source_tables(root):
             games.append({'game_id': game_id, 'competition_id': 'GB1', 'round': 'Regular season'})
             for p in range(1, 7):
                 appearances.append({'game_id': game_id, 'player_id': p,
+                    'player_club_id': 100 + p,
                     'date': f'{year}-08-{match:02}', 'minutes_played': 90,
                     'goals': p % 3, 'assists': p % 2})
         for p in range(1, 7):
@@ -100,7 +101,9 @@ def test_training_eligibility_does_not_use_future_appearances(tmp_path):
 def test_competition_and_knockout_rules():
     rounds = ['Round of 16', '1/8-finals', 'Quarter-finals', 'Semi-finals', 'Final', 'Third-place play-off', 'Group Stage']
     games = pd.DataFrame({'game_id': range(1, 8), 'competition_id': ['EURO']*7, 'round': rounds})
-    appearances = pd.DataFrame({'game_id': range(1, 8), 'player_id': [1]*7})
+    appearances = pd.DataFrame({
+        'game_id': range(1, 8), 'player_id': [1]*7, 'player_club_id': [101]*7
+    })
     assert _filter_appearances(appearances, games)['round'].tolist() == rounds[2:5]
     games['competition_id'] = 'UNKNOWN'
     assert _filter_appearances(appearances, games).empty
