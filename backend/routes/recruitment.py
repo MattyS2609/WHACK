@@ -10,7 +10,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from recruitment import analyse_club, config, recommend_players
+from recruitment import analyse_club, config, forecast_player_value, recommend_destinations, recommend_players
 from recruitment.club_analysis import list_clubs
 from recruitment.data import load_players
 
@@ -66,3 +66,19 @@ def recommendations(request: RecommendationRequest, players: pd.DataFrame = Depe
         return recommend_players(request.model_dump(exclude_none=True), players)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.get("/players/{player_id}/forecast")
+def player_forecast(player_id: int) -> dict:
+    try:
+        return forecast_player_value(player_id)
+    except ValueError as error:
+        raise HTTPException(status_code=404, detail=str(error)) from error
+
+
+@router.get("/players/{player_id}/destinations")
+def player_destinations(player_id: int, window: int = 0) -> dict:
+    try:
+        return recommend_destinations(player_id, window)
+    except ValueError as error:
+        raise HTTPException(status_code=422 if "window" in str(error) else 404, detail=str(error)) from error
