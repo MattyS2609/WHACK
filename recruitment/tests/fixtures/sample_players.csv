@@ -1,0 +1,25 @@
+player_id,name,age,position,club,league,season,minutes_played,goals,assists,market_value
+1,Alex Fixture,29,Goalkeeper,Northbridge FC,Premier League,2024,3240,0,0,18000000
+2,Ben Sample,31,Centre-Back,Northbridge FC,Premier League,2024,2900,2,1,12000000
+3,Carl Dummy,24,Centre-Back,Northbridge FC,Premier League,2024,2500,3,0,30000000
+4,Dan Mock,27,Right-Back,Northbridge FC,Premier League,2024,2700,1,5,22000000
+5,Eli Stub,33,Defensive Midfield,Northbridge FC,Premier League,2024,1400,0,1,4000000
+6,Finn Placeholder,26,Central Midfield,Northbridge FC,Premier League,2024,2800,5,8,45000000
+7,Gus Example,22,Left Winger,Northbridge FC,Premier League,2024,2300,9,6,50000000
+8,Hal Testcase,28,Centre-Forward,Northbridge FC,Premier League,2024,2600,17,4,70000000
+9,Ian Sketch,25,Goalkeeper,Southport United,Premier League,2024,3060,0,0,9000000
+10,Jon Draft,23,Centre-Back,Southport United,Premier League,2024,2950,1,1,16000000
+11,Kai Outline,30,Left-Back,Southport United,Premier League,2024,2400,0,3,7000000
+12,Lee Pretend,21,Defensive Midfield,Southport United,Premier League,2024,2600,2,3,14000000
+13,Max Proxy,24,Defensive Midfield,Southport United,Premier League,2024,2100,1,4,11000000
+14,Ned Trial,29,Central Midfield,Southport United,Premier League,2024,2750,4,6,19000000
+15,Oli Demo,20,Right Winger,Southport United,Premier League,2024,1800,6,5,25000000
+16,Pat Mockup,26,Centre-Forward,Southport United,Premier League,2024,2200,11,3,28000000
+17,Quin Filler,28,Goalkeeper,Eastgate Athletic,Championship,2024,3150,0,0,3000000
+18,Ray Specimen,26,Centre-Back,Eastgate Athletic,Championship,2024,3000,4,1,6000000
+19,Sam Template,23,Defensive Midfield,Eastgate Athletic,Championship,2024,2900,3,2,5000000
+20,Tom Pilot,27,Defensive Midfield,Eastgate Athletic,Championship,2024,1200,0,0,2500000
+21,Uri Sandbox,19,Attacking Midfield,Eastgate Athletic,Championship,2024,1500,4,7,8000000
+22,Vic Prototype,25,Left Winger,Eastgate Athletic,Championship,2024,2400,8,9,9500000
+23,Will Model,22,Centre-Forward,Eastgate Athletic,Championship,2024,2700,19,2,12000000
+24,Xan Rehearse,24,Right-Back,Eastgate Athletic,Championship,2024,2800,1,6,4500000

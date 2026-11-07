@@ -1,0 +1,56 @@
+"""Settings for the recruitment engine, kept in one place so they are easy to tune.
+
+Column names and position labels are PROVISIONAL until Developer 1 publishes
+the schema for data/cleaned_players.csv. When it lands, update COLUMNS and
+POSITIONS here rather than editing column names throughout the code.
+"""
+
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+# Real dataset from Developer 1, and a small made-up dataset to build against meanwhile.
+PLAYERS_CSV = REPO_ROOT / "data" / "cleaned_players.csv"
+FIXTURE_CSV = Path(__file__).resolve().parent / "tests" / "fixtures" / "sample_players.csv"
+
+# Logical name -> column name in the CSV. Change the right-hand side to match Developer 1's schema.
+COLUMNS = {
+    "player_id": "player_id",
+    "name": "name",
+    "age": "age",
+    "position": "position",          # Transfermarkt sub_position, e.g. "Defensive Midfield"
+    "club": "club",
+    "league": "league",
+    "season": "season",
+    "minutes_played": "minutes_played",
+    "goals": "goals",
+    "assists": "assists",
+    "market_value": "market_value",  # EUR, Transfermarkt valuation (not a transfer fee)
+}
+
+CURRENCY = "EUR"
+
+# Transfermarkt sub_position labels. Agree this list with Developers 1 and 4.
+POSITIONS = [
+    "Goalkeeper",
+    "Centre-Back",
+    "Left-Back",
+    "Right-Back",
+    "Defensive Midfield",
+    "Central Midfield",
+    "Attacking Midfield",
+    "Left Winger",
+    "Right Winger",
+    "Centre-Forward",
+    "Second Striker",
+]
+
+# Suitability score weights: S = 0.35P + 0.30T + 0.20V + 0.15A. Must sum to 1.
+WEIGHTS = {
+    "performance": 0.35,
+    "tactical_fit": 0.30,
+    "value_for_money": 0.20,
+    "age_potential": 0.15,
+}
+
+DEFAULT_TOP_N = 10
