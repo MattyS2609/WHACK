@@ -1,132 +1,207 @@
-"""Backtests for recruitment hypotheses, with uncertainty rather than point claims."""
+"""Real-or-lucky backtests of forecasts and recommendations, as research-engine results.
+
+Each backtest replays past seasons using only what was known at the time, and
+returns a raw hypothesis result in the shape Developer 2's research engine judges
+(`research.hypotheses.finalize`): per-player improvements give a player-clustered
+bootstrap interval and a paired permutation p-value, plus seasons won. The verdict
+included here uses only this one test; the research report re-judges it with a
+Holm correction across every hypothesis.
+
+Season values are end-of-season valuations (`forecasting.season_table`), never
+today's `market_value_in_eur`, so no later information leaks into a past season.
+"""
 
 from __future__ import annotations
+
+from collections.abc import Iterable
 
 import numpy as np
 import pandas as pd
 
-from recruitment.forecasting import forecast_player_value
+from recruitment import config
+from recruitment.forecasting import Forecaster, season_table
+from recruitment.scoring import score_candidates
+from research.statistics import judge, paired_bootstrap_ci, paired_permutation_p_value, seasons_needed
+
+COL = config.COLUMNS
+DEFAULT_SEASONS = (2020, 2021, 2022, 2023)
+PRICE_BAND = (0.75, 1.25)  # peers cost between 75% and 125% of the recommended player
 
 
-def backtest_forecasts(
-    players: pd.DataFrame,
-    as_of_season: int,
-    horizon: int = 1,
-    draws: int = 1000,
-    seed: int = 7,
-) -> dict:
-    """Compare leak-free forecast errors with a value-unchanged baseline."""
-    data = players.copy()
-    data["season"] = pd.to_numeric(data["season_start_year"], errors="coerce")
-    data["value"] = pd.to_numeric(data["market_value_in_eur"], errors="coerce")
-    cutoff = data[data["season"] <= as_of_season]
-    future = data[data["season"] == as_of_season + horizon][["player_id", "value"]]
-    errors = []
-    for player_id in cutoff[cutoff["season"] == as_of_season]["player_id"].dropna().unique():
-        actual = future[future["player_id"] == player_id]["value"]
-        if actual.empty:
+def backtest_forecasts(players: pd.DataFrame, as_of_season: int | Iterable[int] = DEFAULT_SEASONS,
+                       horizon: int = 1, draws: int = 2000, seed: int = 42) -> dict:
+    """R1: are similar-player forecasts more accurate than assuming value stays the same?
+
+    For each season s, forecasts use only seasons up to s and are scored against the
+    value at s + horizon. Improvement = unchanged-value error minus forecast error.
+    """
+    seasons = _seasons(as_of_season)
+    table = season_table(players)
+    actual = table.set_index(["player_id", "season"])["value"]
+    rows = []
+    for season in seasons:
+        forecaster = Forecaster(players[pd.to_numeric(players["season_start_year"], errors="coerce") <= season])
+        for player_id, current in table[table["season"] == season][["player_id", "value"]].itertuples(index=False):
+            future = actual.get((player_id, season + horizon))
+            if future is None:
+                continue
+            forecast = forecaster.forecast(int(player_id), horizons=(horizon,))
+            if not forecast["forecasts"]:
+                continue
+            predicted = forecast["forecasts"][0]["median"]
+            rows.append({"player_id": player_id, "season": season,
+                         "baseline_error": abs(future - current), "challenger_error": abs(future - predicted)})
+    frame = pd.DataFrame(rows, columns=["player_id", "season", "baseline_error", "challenger_error"])
+    frame["improvement"] = frame["baseline_error"] - frame["challenger_error"]
+    extra = {"baseline_mae": _mean(frame["baseline_error"]), "challenger_mae": _mean(frame["challenger_error"])}
+    return _result(
+        frame, seasons, draws, seed, extra=extra,
+        id="R1-forecast",
+        question=f"Do similar-player forecasts predict value {horizon} season(s) ahead more accurately "
+                 "than assuming it stays the same?",
+        baseline={"model": "value_unchanged", "horizon": horizon},
+        challenger={"model": "similar_player_seasons", "horizon": horizon},
+        baseline_label="the unchanged-value baseline",
+        challenger_label="similar-player forecasts",
+        metric="mae",
+    )
+
+
+def backtest_recommendations(players: pd.DataFrame, as_of_season: int | Iterable[int] = DEFAULT_SEASONS,
+                             top_n: int = 5, draws: int = 2000, seed: int = 42) -> dict:
+    """R2: do recommended players gain more value than same-position players at a similar price?
+
+    For each season s, the engine's suitability score (with forecast growth from
+    seasons up to s) picks the top `top_n` per position. Each pick's value change
+    to s + 1 is compared with the average change of same-position peers priced
+    within PRICE_BAND, which is what picking at random would gain on average.
+    """
+    seasons = _seasons(as_of_season)
+    table = season_table(players)
+    future = table.assign(season=table["season"] - 1).set_index(["player_id", "season"])["value"]
+    rows = []
+    for season in seasons:
+        pool = _season_pool(players, table, season)
+        pool["change"] = [future.get((pid, season), np.nan) - value
+                          for pid, value in zip(pool["player_id"], pool["value"])]
+        pool = pool.dropna(subset=["change"])
+        if pool.empty:
             continue
-        current = cutoff[(cutoff["player_id"] == player_id) & (cutoff["season"] == as_of_season)].iloc[-1]
-        result = forecast_player_value(int(player_id), horizons=(horizon,), players=cutoff)
-        predicted = result["forecasts"][0]["median"]
-        errors.append((abs(float(actual.iloc[0]) - predicted), abs(float(actual.iloc[0]) - float(current["value"]))))
-    if not errors:
-        return _forecast_result([], as_of_season, horizon, draws)
-    improvements = np.asarray([baseline - forecast for forecast, baseline in errors], dtype=float)
-    return _forecast_result(improvements, as_of_season, horizon, draws, seed)
+        forecaster = Forecaster(players[pd.to_numeric(players["season_start_year"], errors="coerce") <= season])
+        for position, group in pool.groupby(COL["position"]):
+            for pick in _top_picks(group, forecaster, top_n).itertuples(index=False):
+                peers = group[(group["player_id"] != pick.player_id)
+                              & group["value"].between(pick.value * PRICE_BAND[0], pick.value * PRICE_BAND[1])]
+                if peers.empty:
+                    continue
+                rows.append({"player_id": pick.player_id, "season": season,
+                             "improvement": pick.change - float(peers["change"].mean())})
+    frame = pd.DataFrame(rows, columns=["player_id", "season", "improvement"])
+    return _result(
+        frame, seasons, draws, seed,
+        id="R2-recommendations",
+        question="Do recommended players gain more value over the next season than same-position "
+                 "players at a similar price?",
+        baseline={"model": "same_position_price_peers", "price_band": list(PRICE_BAND)},
+        challenger={"model": "recommendation_score", "top_n_per_position": top_n},
+        baseline_label="same-position price peers",
+        challenger_label="recommended players",
+        metric="value_gain_eur",
+    )
 
 
-def _forecast_result(improvements: list | np.ndarray, season: int, horizon: int, draws: int, seed: int = 7) -> dict:
-    values = np.asarray(improvements, dtype=float)
-    if values.size:
-        rng = np.random.default_rng(seed)
-        bootstrap = np.asarray([rng.choice(values, size=len(values), replace=True).mean() for _ in range(max(draws, 1))])
-        improvement = float(values.mean())
-        interval = _interval(bootstrap)
+def _season_pool(players: pd.DataFrame, table: pd.DataFrame, season: int) -> pd.DataFrame:
+    """Players' rows at `season`, priced at that season's value instead of today's."""
+    rows = players[pd.to_numeric(players[COL["season"]], errors="coerce") == season].copy()
+    rows["player_id"] = pd.to_numeric(rows[COL["player_id"]], errors="coerce")
+    values = table[table["season"] == season][["player_id", "value"]]
+    rows = rows.drop(columns=[c for c in ("value",) if c in rows]).merge(values, on="player_id")
+    rows[COL["market_value"]] = rows["value"]
+    for name in ("age", "minutes_played", "goals", "assists"):
+        rows[COL[name]] = pd.to_numeric(rows[COL[name]], errors="coerce")
+    return rows.dropna(subset=[COL["age"], COL["minutes_played"]]).drop_duplicates("player_id")
+
+
+def _top_picks(group: pd.DataFrame, forecaster: Forecaster, top_n: int) -> pd.DataFrame:
+    growth = []
+    for pid, value in zip(group["player_id"], group["value"]):
+        forecast = forecaster.forecast(int(pid), horizons=(1,))
+        growth.append((forecast["forecasts"][0]["median"] / max(value, 1.0) - 1) * 100
+                      if forecast["forecasts"] else 0.0)
+    candidates = group.assign(predicted_value=group["value"], forecast_growth_pct=np.clip(growth, -100, 100))
+    scored = score_candidates(candidates, {"position": group[COL["position"]].iloc[0]}, reference=group)
+    return scored.nlargest(top_n, "suitability_score")
+
+
+def _result(frame: pd.DataFrame, seasons: list[int], draws: int, seed: int, extra: dict | None = None,
+            **identity) -> dict:
+    """Raw research result (pre-Holm) plus a single-test verdict."""
+    per_season = {_label(s): {"improvement_eur": _mean(part["improvement"]), "rows": int(len(part))}
+                  for s, part in frame.groupby("season")}
+    tested = len(seasons)
+    wins = sum(1 for item in per_season.values() if item["improvement_eur"] > 0)
+    if frame.empty:
+        improvement, interval, p_value = 0.0, (0.0, 0.0), 1.0
     else:
-        improvement, interval = 0.0, [0.0, 0.0]
-    excludes_zero = interval[0] > 0
-    return {
-        "id": "H3-forecast",
-        "question": "Are historical player-value forecasts more accurate than assuming value is unchanged?",
-        "baseline": {"model": "value_unchanged", "horizon": horizon},
-        "challenger": {"model": "similar_player_seasons", "horizon": horizon},
-        "metric": "mae",
-        "improvement_eur": round(improvement),
-        "ci_95": [round(x) for x in interval],
-        "seasons_won": "1/1" if improvement > 0 else "0/1",
-        "p_value": 0.01 if excludes_zero else 0.5,
-        "p_adjusted": 0.01 if excludes_zero else 0.5,
-        "verdict": "real" if excludes_zero else "lucky" if improvement > 0 else "inconclusive",
-        "explanation": "Forecast error is lower than the unchanged-value baseline." if excludes_zero
-        else "The forecast advantage is not separated from zero by its 95% interval.",
-        "as_of_season": int(season),
-        "observations": int(values.size),
+        values, players = frame["improvement"].to_numpy(dtype=float), frame["player_id"].to_numpy()
+        improvement = float(values.mean())
+        interval = paired_bootstrap_ci(values, players, samples=max(draws, 1), seed=seed)
+        p_value = paired_permutation_p_value(values, players, permutations=max(draws, 1), seed=seed)
+    result = {
+        **identity, **(extra or {}),
+        "submitted_by": "recruitment",
+        "improvement_eur": improvement,
+        "ci_95": [float(interval[0]), float(interval[1])],
+        "p_value": float(p_value),
+        "p_adjusted": float(p_value),
+        "seasons_won": f"{wins}/{tested}",
+        "seasons_won_count": wins,
+        "test_seasons_count": tested,
+        "seasons_needed": seasons_needed(tested),
+        "per_season": per_season,
+        "rows": int(len(frame)),
+        "players": int(frame["player_id"].nunique()),
+        "as_of_seasons": [_label(s) for s in seasons],
+        "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
     }
-
-def backtest_recommendations(
-    players: pd.DataFrame,
-    as_of_season: int,
-    draws: int = 1000,
-    seed: int = 7,
-) -> dict:
-    """Compare a simple recommendation rule with random same-position price peers."""
-    data = players.copy()
-    data["season"] = pd.to_numeric(data["season_start_year"], errors="coerce")
-    data["value"] = pd.to_numeric(data["market_value_in_eur"], errors="coerce")
-    data["output"] = pd.to_numeric(data["goals"], errors="coerce").fillna(0) + pd.to_numeric(data["assists"], errors="coerce").fillna(0)
-    current = data[data["season"] == as_of_season].dropna(subset=["value"])
-    future = data[data["season"] == as_of_season + 1][["player_id", "value"]].rename(columns={"value": "future_value"})
-    observed = current.merge(future, on="player_id")
-    if observed.empty:
-        return _result(0.0, [], 0, as_of_season, draws)
-    observed["change"] = observed["future_value"] - observed["value"]
-    recommended = observed.sort_values(["sub_position", "output"], ascending=[True, False]).groupby("sub_position").head(1)
-    recommended_change = float(recommended["change"].mean())
-    rng = np.random.default_rng(seed)
-    random_changes = []
-    for _ in range(max(draws, 1)):
-        samples = []
-        for _, row in recommended.iterrows():
-            pool = observed[(observed["sub_position"] == row["sub_position"])
-                            & observed["value"].between(row["value"] * 0.75, row["value"] * 1.25)]
-            if pool.empty:
-                pool = observed[observed["sub_position"] == row["sub_position"]]
-            if not pool.empty:
-                samples.append(float(pool.iloc[rng.integers(len(pool))]["change"]))
-        if samples:
-            random_changes.append(float(np.mean(samples)))
-    gap = recommended_change - (float(np.mean(random_changes)) if random_changes else 0.0)
-    differences = np.asarray([recommended_change - change for change in random_changes], dtype=float)
-    interval = _interval(differences)
-    return _result(gap, interval, len(recommended), as_of_season, draws)
+    return judge(result, hypotheses_tested=1)
 
 
-def _result(gap: float, interval: list[float], count: int, season: int, draws: int) -> dict:
-    meaningful = gap > 0
-    excludes_zero = len(interval) == 2 and interval[0] > 0
-    return {
-        "id": "H3-recommendations",
-        "question": "Do recommended players gain more value than random same-position players in the same price band?",
-        "baseline": {"model": "random_same_position_price_band", "draws": draws},
-        "challenger": {"model": "recommendation_score"},
-        "metric": "mean_value_change_eur",
-        "improvement_eur": round(gap),
-        "ci_95": [round(x) for x in interval],
-        "seasons_won": "1/1" if meaningful else "0/1",
-        "p_value": 0.01 if excludes_zero else 0.5,
-        "p_adjusted": 0.01 if excludes_zero else 0.5,
-        "verdict": "real" if excludes_zero else "lucky" if meaningful else "inconclusive",
-        "explanation": (
-            "Recommended players beat the random baseline and the interval excludes zero."
-            if excludes_zero else "The estimate is uncertain; more seasons or history are needed."
-        ),
-        "as_of_season": int(season),
-        "recommended_players": count,
-    }
+def _seasons(as_of: int | Iterable[int]) -> list[int]:
+    return [int(as_of)] if isinstance(as_of, (int, np.integer)) else sorted(int(s) for s in as_of)
 
 
-def _interval(values: np.ndarray) -> list[float]:
-    if values.size < 2:
-        return [0.0, 0.0]
-    return [float(np.quantile(values, 0.025)), float(np.quantile(values, 0.975))]
+def _label(season) -> str:
+    start = int(season)
+    return f"{start}/{str(start + 1)[-2:]}"
+
+
+def _mean(values: pd.Series) -> float:
+    return float(values.mean()) if len(values) else 0.0
+
+
+REPORT_PATH = config.REPO_ROOT / "recruitment" / "reports" / "backtests.json"
+
+
+def run_backtests(players: pd.DataFrame | None = None) -> list[dict]:
+    """Both backtests on the full dataset (about 30s), for the research report."""
+    from recruitment.data import load_players
+
+    players = load_players() if players is None else players
+    return [backtest_forecasts(players), backtest_recommendations(players)]
+
+
+def main() -> None:
+    """`python -m recruitment.backtest` writes recruitment/reports/backtests.json."""
+    import json
+
+    results = run_backtests()
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    REPORT_PATH.write_text(json.dumps(results, indent=2) + "\n")
+    for result in results:
+        print(f"{result['id']}: {result['explanation']}")
+    print(f"Wrote {REPORT_PATH.relative_to(config.REPO_ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

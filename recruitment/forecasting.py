@@ -1,16 +1,28 @@
-"""Leak-free player value forecasts built from historical player-seasons."""
+"""Leak-free player value forecasts built from historical player-seasons.
+
+A forecast looks at players in the same position who, at some past season, had a
+similar age, value, value trend and output, then applies what actually happened
+to their value 1-3 seasons later. Only outcomes observed by the forecast season
+are used.
+
+`Forecaster` prepares a player table once so many forecasts are cheap;
+`forecast_player_value` is the one-off convenience wrapper.
+"""
 
 from __future__ import annotations
 
-import math
-import os
-from pathlib import Path
-
-import numpy as np
 import pandas as pd
 
 from recruitment import config
 from recruitment.data import load_players
+
+MAX_COMPARABLES = 40
+SEASON_VALUE = "historical_market_value_in_eur"  # valuation at the end of each season
+REQUIRED = {"player_id", "season_start_year", "sub_position", "age_at_season_start",
+            "market_value_in_eur", "minutes_played", "goals", "assists"}
+# Distance scales: how big a difference counts as "one unit" of dissimilarity.
+AGE_SCALE, PERFORMANCE_SCALE = 3.0, 0.5
+VALUE_SCALE, VALUE_CHANGE_SCALE = 0.5, 0.25  # as shares of the target's value
 
 
 def forecast_player_value(
@@ -18,115 +30,139 @@ def forecast_player_value(
     horizons: tuple[int, ...] = (1, 2, 3),
     players: pd.DataFrame | None = None,
 ) -> dict:
-    """Forecast a player's future value using similar historical player-seasons.
+    """Forecast a player's value 1-3 seasons ahead from similar historical player-seasons.
 
-    Similarity is calculated at the player's latest available season. A comparable
-    contributes only when its realised value exists strictly after its own cutoff.
+    Raises ValueError for an unknown player. Players with no recent season get
+    `status: "insufficient_data"` and no forecasts.
     """
-    players = _prepare(load_players() if players is None else players)
-    target_rows = players[players["player_id"] == player_id].sort_values("season")
-    if target_rows.empty:
-        raise ValueError(f"Unknown player {player_id}")
-    target = target_rows.iloc[-1]
-    current_value = int(target["value"])
-    forecasts = []
-    counts = []
-    for horizon in horizons:
-        pairs = _comparable_pairs(players, target, int(horizon))
-        counts.append(len(pairs))
-        deltas = pairs["future_value"] - pairs["value"] if not pairs.empty else pd.Series(dtype=float)
-        if deltas.empty:
-            low, median, high = current_value * 0.5, current_value, current_value * 1.5
-        else:
+    return Forecaster(load_players() if players is None else players).forecast(player_id, horizons)
+
+
+class Forecaster:
+    """Forecasts for one player table, preparing it and its comparable pairs only once."""
+
+    def __init__(self, players: pd.DataFrame):
+        self.seasons = season_table(players)
+        self.newest_season = int(self.seasons["season"].max()) if not self.seasons.empty else None
+        self._pairs: dict[int, pd.DataFrame] = {}
+
+    def latest(self, player_id: int) -> pd.Series:
+        """The player's latest season row. Raises ValueError if the player is unknown."""
+        rows = self.seasons[self.seasons["player_id"] == player_id]
+        if rows.empty:
+            raise ValueError(f"Unknown player {player_id}")
+        return rows.iloc[-1]
+
+    def is_active(self, row: pd.Series) -> bool:
+        return int(row["season"]) > self.newest_season - config.RECENT_SEASONS
+
+    def forecast(self, player_id: int, horizons: tuple[int, ...] = (1, 2, 3)) -> dict:
+        target = self.latest(player_id)
+        if not self.is_active(target):
+            return _insufficient(int(player_id), int(target["value"]),
+                                 f"Latest season in the data is {_season_label(target['season'])}; "
+                                 "no forecast is made for players without a recent season")
+        return self.forecast_profile(target, horizons, player_id=int(player_id))
+
+    def forecast_profile(self, target: pd.Series | dict, horizons: tuple[int, ...] = (1, 2, 3),
+                         player_id: int | str = "custom") -> dict:
+        """Forecast for any profile with position, age, value, performance and season.
+
+        Missing `value_change`, `performance_change` or `season` are treated as no
+        change and the newest season in the data.
+        """
+        target = pd.Series({"value_change": 0.0, "performance_change": 0.0,
+                            "season": self.newest_season, "player_id": None, **dict(target)})
+        current_value = int(target["value"])
+        forecasts, counts, evidence = [], [], []
+        for horizon in horizons:
+            neighbours = self._neighbours(target, int(horizon))
+            if neighbours.empty:
+                evidence.append(f"No comparable players were observed {horizon} seasons ahead, so no forecast is given")
+                continue
+            counts.append(len(neighbours))
+            deltas = neighbours["future_value"] - neighbours["value"]
             low, median, high = (current_value + float(deltas.quantile(q)) for q in (0.10, 0.50, 0.90))
-        forecasts.append({
-            "seasons_ahead": int(horizon),
-            "median": _money(median),
-            "low": _money(low),
-            "high": _money(high),
-        })
+            forecasts.append({"seasons_ahead": int(horizon), "median": _money(median),
+                              "low": _money(low), "high": _money(high)})
 
-    comparable_count = max(counts, default=0)
-    confidence = "high" if comparable_count >= 20 else "medium" if comparable_count >= 5 else "low"
-    position = str(target["position"])
-    age_low, age_high = max(0, int(target["age"]) - 1), int(target["age"]) + 1
-    evidence = [
-        f"{comparable_count} similar {position}s aged {age_low}-{age_high} "
-        f"valued around {_money(current_value)}; realised changes are used for each horizon"
-    ]
-    if comparable_count < 5:
-        evidence.append("History is thin, so confidence is reduced and the interval is wider")
-    return {
-        "player_id": int(player_id),
-        "current_value": current_value,
-        "currency": config.CURRENCY,
-        "forecasts": forecasts,
-        "comparables": comparable_count,
-        "confidence": confidence,
-        "evidence": evidence,
-    }
+        comparable_count = max(counts, default=0)
+        confidence = "high" if comparable_count >= 20 else "medium" if comparable_count >= 5 else "low"
+        age = int(target["age"])
+        evidence.insert(0, f"{comparable_count} similar {target['position']}s aged {max(0, age - 1)}-{age + 1} "
+                           f"valued around {_money(current_value)}; realised changes are used for each horizon")
+        if comparable_count < 5:
+            evidence.append("History is thin, so confidence is reduced and the interval is wider")
+        return {"player_id": player_id, "current_value": current_value, "currency": config.CURRENCY,
+                "status": "ok", "forecasts": forecasts, "comparables": comparable_count,
+                "confidence": confidence, "evidence": evidence}
+
+    def _neighbours(self, target: pd.Series, horizon: int) -> pd.DataFrame:
+        """The most similar same-position player-seasons whose outcome was known by the target season."""
+        pairs = self._pairs_for(horizon)
+        pairs = pairs[(pairs["position"] == target["position"])
+                      & (pairs["player_id"] != target["player_id"])
+                      & (pairs["future_season"] <= target["season"])]
+        if pairs.empty:
+            return pairs
+        value = max(float(target["value"]), 1.0)
+        distance = (((pairs["age"] - float(target["age"])) / AGE_SCALE) ** 2
+                    + ((pairs["value"] - value) / (value * VALUE_SCALE)) ** 2
+                    + ((pairs["value_change"] - float(target["value_change"])) / (value * VALUE_CHANGE_SCALE)) ** 2
+                    + ((pairs["performance"] - float(target["performance"])) / PERFORMANCE_SCALE) ** 2
+                    + ((pairs["performance_change"] - float(target["performance_change"])) / PERFORMANCE_SCALE) ** 2)
+        return pairs.assign(_distance=distance).nsmallest(MAX_COMPARABLES, "_distance")
+
+    def _pairs_for(self, horizon: int) -> pd.DataFrame:
+        """Every (season, season + horizon) pair of one player's values, built once per horizon."""
+        if horizon not in self._pairs:
+            future = self.seasons[["player_id", "season", "value"]].rename(
+                columns={"season": "future_season", "value": "future_value"})
+            self._pairs[horizon] = (self.seasons.assign(future_season=self.seasons["season"] + horizon)
+                                    .merge(future, on=["player_id", "future_season"], how="inner"))
+        return self._pairs[horizon]
 
 
-def _prepare(players: pd.DataFrame) -> pd.DataFrame:
-    required = {"player_id", "season_start_year", "sub_position", "age_at_season_start",
-                "market_value_in_eur", "minutes_played", "goals", "assists"}
-    missing = required - set(players.columns)
+def season_table(players: pd.DataFrame) -> pd.DataFrame:
+    """One row per player-season with value, age, output per 90 and their changes.
+
+    `value` is the valuation at the end of that season (`historical_market_value_in_eur`)
+    when the table has it, else `market_value_in_eur` (sample fixtures). Rows without
+    a value are dropped rather than filled, so no later valuation leaks in.
+    """
+    missing = REQUIRED - set(players.columns)
     if missing:
         raise ValueError(f"Missing forecasting columns: {', '.join(sorted(missing))}")
-    result = players.copy()
-    result["player_id"] = pd.to_numeric(result["player_id"], errors="coerce")
-    result["season"] = pd.to_numeric(result["season_start_year"], errors="coerce")
-    result["age"] = pd.to_numeric(result["age_at_season_start"], errors="coerce")
-    result["value"] = pd.to_numeric(result["market_value_in_eur"], errors="coerce")
-    minutes = pd.to_numeric(result["minutes_played"], errors="coerce").clip(lower=1)
-    output = pd.to_numeric(result["goals"], errors="coerce") + pd.to_numeric(result["assists"], errors="coerce")
-    result["performance"] = (output / minutes * 90).fillna(0)
-    result = result.dropna(subset=["player_id", "season", "age", "value", "position" if "position" in result else "sub_position"])
-    result["position"] = result["sub_position"].astype(str)
-    result = result.sort_values(["player_id", "season"])
-    result["value_change"] = result.groupby("player_id")["value"].diff().fillna(0)
-    result["performance_change"] = result.groupby("player_id")["performance"].diff().fillna(0)
-    history_path = os.environ.get("RECRUITMENT_VALUATION_HISTORY_CSV")
-    if history_path is None:
-        history_path = str(config.REPO_ROOT / "data" / "processed" / "valuation_history.csv")
-    if Path(history_path).exists() and Path(history_path).stat().st_size:
-        history = pd.read_csv(history_path)
-        if {"player_id", "date", "market_value_in_eur"} <= set(history.columns):
-            history["player_id"] = pd.to_numeric(history["player_id"], errors="coerce")
-            history["season"] = pd.to_datetime(history["date"], errors="coerce").dt.year
-            history["value"] = pd.to_numeric(history["market_value_in_eur"], errors="coerce")
-            history = history.dropna(subset=["player_id", "season", "value"])
-            history = history.sort_values("date").drop_duplicates(["player_id", "season"], keep="last")
-            result = result.drop(columns=["value"]).merge(
-                history[["player_id", "season", "value"]], on=["player_id", "season"], how="left"
-            ).assign(value=lambda frame: frame["value"].fillna(frame["market_value_in_eur"]))
-            result["value_change"] = result.groupby("player_id")["value"].diff().fillna(0)
-    return result
+    value_column = SEASON_VALUE if SEASON_VALUE in players else "market_value_in_eur"
+    minutes = pd.to_numeric(players["minutes_played"], errors="coerce").clip(lower=1)
+    output = pd.to_numeric(players["goals"], errors="coerce") + pd.to_numeric(players["assists"], errors="coerce")
+    table = pd.DataFrame({
+        "player_id": pd.to_numeric(players["player_id"], errors="coerce"),
+        "season": pd.to_numeric(players["season_start_year"], errors="coerce"),
+        "position": players["sub_position"],
+        "age": pd.to_numeric(players["age_at_season_start"], errors="coerce"),
+        "value": pd.to_numeric(players[value_column], errors="coerce"),
+        "performance": (output / minutes * 90).fillna(0),
+    }).dropna(subset=["player_id", "season", "age", "value", "position"])
+    table = (table.astype({"position": str})
+             .sort_values(["player_id", "season"])
+             .drop_duplicates(["player_id", "season"], keep="last")
+             .reset_index(drop=True))
+    by_player = table.groupby("player_id")
+    table["value_change"] = by_player["value"].diff().fillna(0)
+    table["performance_change"] = by_player["performance"].diff().fillna(0)
+    return table
 
 
-def _comparable_pairs(players: pd.DataFrame, target: pd.Series, horizon: int) -> pd.DataFrame:
-    historical = players[
-        (players["position"] == target["position"])
-        & (players["player_id"] != target["player_id"])
-        & (players["season"] + horizon <= target["season"] + horizon)
-    ].copy()
-    future = players[["player_id", "season", "value"]].rename(
-        columns={"season": "future_season", "value": "future_value"}
-    )
-    historical["future_season"] = historical["season"] + horizon
-    pairs = historical.merge(future, on=["player_id", "future_season"], how="inner")
-    if pairs.empty:
-        return pairs
-    scales = {"age": 3.0, "value": max(float(target["value"]) * 0.5, 1),
-              "value_change": max(float(target["value"]) * 0.25, 1),
-              "performance": 0.5, "performance_change": 0.5}
-    distance = sum(((pairs[field] - float(target[target_field])) / scale) ** 2
-                   for field, target_field, scale in [
-                       ("age", "age", scales["age"]), ("value", "value", scales["value"]),
-                       ("value_change", "value_change", scales["value_change"]),
-                       ("performance", "performance", scales["performance"]),
-                       ("performance_change", "performance_change", scales["performance_change"])])
-    return pairs.assign(_distance=np.sqrt(distance)).sort_values("_distance").head(40)
+def _insufficient(player_id: int | str, current_value: int, reason: str) -> dict:
+    return {"player_id": player_id, "current_value": current_value, "currency": config.CURRENCY,
+            "status": "insufficient_data", "forecasts": [], "comparables": 0,
+            "confidence": "low", "evidence": [reason]}
+
+
+def _season_label(season) -> str:
+    start = int(season)
+    return f"{start}/{str(start + 1)[-2:]}"
 
 
 def _money(value: float) -> int:

@@ -15,15 +15,17 @@ For developers (and their coding agents) whose work connects to `recruitment/`. 
 | `recommend_players()`: filtering, scoring, ranking | Built and tested |
 | `strengths` / `weaknesses` and raw `stats` in each recommendation | Built and tested |
 | `analyse_club()`, `list_clubs()` | Built and tested |
-| `forecast_player_value()`, `recommend_destinations()` | Built and tested; use mock fallbacks until Developer 1's tables arrive |
-| Forecast/recommendation backtests | Built and tested; returns Developer 2 hypothesis result shape |
+| `forecast_player_value()`, `recommend_destinations()` | Built and tested on real data (`data/cleaned_players.csv`, `data/processed/clubs.csv`) |
+| `analyse_custom_profile()` | Built and tested; for `POST /custom-player/analyse` |
+| Backtests R1 (forecasts) and R2 (recommendations) | Built and tested; results in `recruitment/reports/backtests.json`, in the research engine's raw result shape |
 | API endpoints (`backend/routes/recruitment.py`) | Built and tested |
-| Real data and real valuation model | Mapped to Developer 1's schema; not yet run on real data (no rows yet). Falls back to sample data and market value until both exist |
+| Speed on real data | `POST /recommendations` about 0.4s; destinations about 2s; custom profile about 2s; both backtests about 30s (offline) |
+| Valuation model | Falls back to market value until `valuation/saved_model.joblib` is trained |
 
 ## Public interface
 
 ```python
-from recruitment import recommend_players, analyse_club
+from recruitment import recommend_players, analyse_club, forecast_player_value, recommend_destinations, analyse_custom_profile
 from recruitment.club_analysis import list_clubs
 from recruitment import config  # config.POSITIONS, config.WEIGHTS, config.PERFORMANCE_STATS, config.CURRENCY
 ```
@@ -103,24 +105,97 @@ Output (all values are plain JSON-safe types):
 
 Sorted club names from each player's latest season, for the club selector.
 
-### `forecast_player_value(player_id, horizons=(1, 2, 3)) -> dict`
+### `forecast_player_value(player_id, horizons=(1, 2, 3), players=None) -> dict`
 
-Returns current value, median/10th/90th percentile future values, comparable count,
-confidence (`low`, `medium`, or `high`) and evidence. Comparables are same-position
-player-seasons matched on age, value, value change and performance change; a future
-value is joined only when it is strictly after that historical season cutoff.
-Thin history produces wider intervals and reduced confidence.
+```json
+{
+  "player_id": 592979,
+  "current_value": 5000000,
+  "currency": "EUR",
+  "status": "ok",
+  "forecasts": [
+    {"seasons_ahead": 1, "median": 4200000, "low": 2500000, "high": 8600000},
+    {"seasons_ahead": 2, "median": 4500000, "low": 1500000, "high": 10600000}
+  ],
+  "comparables": 40,
+  "confidence": "high",
+  "evidence": ["40 similar Attacking Midfields aged 24-26 valued around 5000000; realised changes are used for each horizon"]
+}
+```
 
-### `recommend_destinations(player_id, window=0) -> dict`
+- `current_value` is the player's latest end-of-season valuation. For active players, this equals `market_value_in_eur` (the value `/players/{id}` shows).
+- Comparables are up to 40 same-position player-seasons closest on age, value, value change, output per 90 and output change. `low` and `high` are their 10th and 90th percentile outcomes.
+- **Leak-free:** a comparable counts only when its outcome was observed by the player's latest season.
+- A horizon with no comparables is **left out** of `forecasts`, with a line in `evidence`. `forecasts` can therefore be shorter than `horizons`, or empty.
+- `status: "insufficient_data"`, with `forecasts: []`, means the player has no season in the last 2 seasons (`config.RECENT_SEASONS`). `evidence[0]` says why.
+- `confidence` is `high` with 20+ comparables, `medium` with 5+, otherwise `low`.
+- Raises `ValueError("Unknown player ...")`: map it to 404.
+- For many forecasts on one table, build `Forecaster(players)` once and call `.forecast(player_id)`.
 
-Ranks clubs using estimated budget affordability, the positional need from
-`analyse_club()`, recruitment median-age fit and development fit. `window` 1 or 2
-uses the corresponding forecast median as the estimated player value. Every result
-includes the numeric score components and plain-English reasons.
+### `recommend_destinations(player_id, window=0, players=None, clubs=None) -> dict`
 
-`RECRUITMENT_CLUBS_CSV` and `RECRUITMENT_VALUATION_HISTORY_CSV` can point at
-Developer 1's delivered tables. Until then, the destination module creates an
-explicit in-memory mock club table from the sample data.
+```json
+{
+  "player_id": 592979, "window": 0, "currency": "EUR", "status": "ok",
+  "destinations": [
+    {"club": "Galatasaray", "compatibility_score": 91,
+     "score_breakdown": {"affordability": 100, "positional_need": 100, "profile_fit": 100, "development_fit": 38},
+     "reasons": ["Estimated budget EUR 43,716,667 versus EUR 5,000,000 player value",
+                 "high need for Attacking Midfield (No players)",
+                 "Recruitment median age is 25; player age is 25"]}
+  ]
+}
+```
+
+- Compatibility = 0.35 affordability + 0.30 positional need + 0.20 profile fit + 0.15 development fit.
+- Only clubs active in the last 2 seasons of `clubs.csv` are ranked, one per `club_id`. The player's own club is excluded.
+- `window` 1 or 2 uses the forecast median for that many seasons ahead as the player value.
+- `status: "insufficient_data"` (with `reason` and `destinations: []`) means the player has no recent season, or there is no forecast for that window.
+- Budgets are **estimated** from past transfer spending (Developer 1). Always label them that way.
+- `ValueError` means either an unknown player (map to 404) or an invalid window (map to 422).
+
+### `analyse_custom_profile(profile, players=None, clubs=None) -> dict`
+
+For `POST /custom-player/analyse`. Input:
+- Required: `position` (a `config.POSITIONS` label), `age`, and `market_value` (EUR). Pass Developer 2's predicted value; this function never estimates value itself.
+- Optional: `minutes_played`, `goals`, `assists` and `club`.
+
+```json
+{
+  "forecast": {"player_id": "custom", "current_value": 8000000, "status": "ok", "forecasts": [...],
+               "comparables": 40, "confidence": "high", "evidence": [...]},
+  "destinations": [
+    {"window": 0, "currency": "EUR", "status": "ok", "destinations": [...]},
+    {"window": 1, "currency": "EUR", "status": "ok", "destinations": [...]},
+    {"window": 2, "currency": "EUR", "status": "insufficient_data", "reason": "No forecast 2 seasons ahead", "destinations": []}
+  ]
+}
+```
+
+- Each `destinations` item has the same shape as `recommend_destinations()`.
+- Missing stats count as zero output, and the evidence lists them.
+- Raises `ValueError` for an unknown position, an age outside 0–100, or a missing or negative value. Map it to 422.
+
+### Backtests: `backtest_forecasts()`, `backtest_recommendations()` (for Developer 2)
+
+`python -m recruitment.backtest` replays the seasons 2020/21–2023/24 and writes both results to `recruitment/reports/backtests.json`. It takes about 30 seconds.
+
+| ID | Question | Real-data verdict (single test) |
+| --- | --- | --- |
+| R1-forecast | Do similar-player forecasts predict next season's value better than "value unchanged"? | **Real**: €319k lower error per prediction (CI €279k to €360k), 4/4 seasons |
+| R2-recommendations | Do recommended players (top 5 per position by suitability score) gain more value than same-position peers priced within ±25%? | **Lucky**: €636k more on average, but the CI (−€907k to €2.28m) crosses zero; p = 0.22 |
+
+Each result is a **raw research result**, the shape `research.hypotheses.finalize()` Holm-adjusts and judges:
+- Main fields: `id`, `question`, `baseline_label`, `challenger_label`, `improvement_eur`, `ci_95`, `p_value`.
+- Season fields: `seasons_won`, `seasons_won_count`, `test_seasons_count`, `per_season`.
+- Counts: `rows`, `players`.
+- The interval and p-value come from `research.statistics` (a player-clustered bootstrap and a paired permutation test).
+- The included `verdict` treats this as the only test. Adding a result to the report must re-run `finalize` over every hypothesis.
+- The test `recruitment/tests/test_backtest.py::test_backtests_produce_results_the_research_engine_can_judge` checks this contract.
+
+Season values come from `historical_market_value_in_eur` (the valuation at season end), never from today's `market_value_in_eur`.
+
+`RECRUITMENT_CLUBS_CSV` can point at a different club table. If `data/processed/clubs.csv` is missing, destinations use an explicit mock club table built from the sample data.
 
 ## Developer 1: data
 
@@ -180,6 +255,8 @@ python -m pytest backend             # API tests
 | `GET /clubs` | Sorted club names (`list_clubs()`) | n/a |
 | `GET /clubs/{club}/needs` | `analyse_club()` output. `{club}` is the club **name**, URL-encoded (`Northbridge%20FC`) | 404 `{"detail": "Unknown club ..."}` |
 | `POST /recommendations` | `recommend_players()` output; JSON body as in the input table above | 422: FastAPI validation errors (`detail` is a list) for missing/invalid fields or `budget <= 0`; engine errors (`detail` is a string) for an unknown position or invalid weights |
+| `GET /players/{player_id}/forecast` | `forecast_player_value()` output | 404 for an unknown player; `status: "insufficient_data"` (200) without a recent season |
+| `GET /players/{player_id}/destinations?window=0` | `recommend_destinations()` output; `window` is 0, 1 or 2 | 404 for an unknown player; 422 for an invalid window |
 
 - CORS allows `http://localhost:3000` by default. Set `FRONTEND_ORIGINS` (comma-separated) for other origins, e.g. a deployed frontend.
 - The dataset is loaded on the first request and reused; restart the server after `data/cleaned_players.csv` changes.
@@ -199,4 +276,7 @@ Frontend notes:
 - Transfermarkt has no passing, defensive or tactical stats. "Tactical fit" = minutes played; "performance" = goals + assists per 90 (players under 900 minutes are treated as 900).
 - Performance favours attacking output, so it says little about goalkeepers and centre-backs.
 - League strength isn't accounted for: 0.5 per 90 in the Championship counts the same as in the Premier League.
-- Until real data and a trained model exist, results come from 24 made-up players and current market values.
+- Until a trained valuation model exists, prices fall back to current market values.
+- Forecasts use similar players' past value changes, not club, league or contract context. Horizons beyond the data's last season are left out, not guessed.
+- R2 tests the suitability ranking without a club's needs or budget. It shows whether the scoring picks players whose value rises, not whether the picks suit a particular club.
+- `players.py` still defines its own `/players/{id}/forecast` and `/destinations`. They never run, because this router is mounted first. Developer 4 should remove them.

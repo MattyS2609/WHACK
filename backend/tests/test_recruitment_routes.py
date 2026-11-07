@@ -68,9 +68,13 @@ def test_recommendations_accepts_optional_fields(client):
 def test_player_forecast_endpoint_returns_forecast_shape(client):
     response = client.get("/players/19/forecast")
 
+    body = response.json()
     assert response.status_code == 200
-    assert response.json()["player_id"] == 19
-    assert response.json()["forecasts"][0]["low"] <= response.json()["forecasts"][0]["high"]
+    assert body["player_id"] == 19
+    assert {"current_value", "currency", "status", "forecasts", "comparables", "confidence", "evidence"} <= set(body)
+    # The fixture has one season, so there are no comparables: horizons are explained, not guessed.
+    assert body["forecasts"] == []
+    assert any("No comparable players" in line for line in body["evidence"])
 
 
 def test_player_destinations_endpoint_validates_window(client):
@@ -98,3 +102,18 @@ def test_frontend_dev_server_is_allowed_by_cors(client):
     )
 
     assert response.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+
+def test_player_destinations_endpoint_uses_injected_players(client, monkeypatch):
+    clubs = pd.DataFrame([{"club_id": 1, "club_name": "Southport United", "season_start_year": 2024,
+                           "estimated_budget_eur": 20_000_000, "median_signing_age": 24}])
+    monkeypatch.setattr("recruitment.destinations.load_clubs", lambda: clubs)
+
+    response = client.get("/players/19/destinations?window=1")
+
+    assert response.status_code == 200
+    assert response.json()["window"] == 1
+
+
+def test_unknown_player_forecast_is_404(client):
+    assert client.get("/players/123456/forecast").status_code == 404

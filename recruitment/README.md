@@ -10,10 +10,11 @@ From the repository root:
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r recruitment/requirements.txt -r backend/requirements.txt
 python -m pytest recruitment backend
+python -m recruitment.backtest       # R1/R2 backtests -> recruitment/reports/backtests.json
 uvicorn backend.main:app --reload    # API at http://localhost:8000/docs
 ```
 
-Until `data/cleaned_players.csv` has data, the engine uses the made-up players in
+If `data/cleaned_players.csv` is missing, the engine uses the made-up players in
 `tests/fixtures/sample_players.csv`. Until a trained model exists, it uses each player's current market value as a fallback, with a warning.
 
 ## Interface
@@ -23,8 +24,17 @@ Until `data/cleaned_players.csv` has data, the engine uses the made-up players i
 | `recommend_players(requirements)` | `POST /recommendations` | Ranked shortlist with scores and explanations |
 | `analyse_club(club)` | `GET /clubs/{club}/needs` | Squad breakdown and positional needs |
 | `list_clubs()` | `GET /clubs` | Clubs available to select |
+| `forecast_player_value(player_id)` | `GET /players/{id}/forecast` | Value 1–3 seasons ahead from similar players, with a range |
+| `recommend_destinations(player_id, window)` | `GET /players/{id}/destinations` | Clubs ranked by compatibility now and in the next two windows |
+| `analyse_custom_profile(profile)` | `POST /custom-player/analyse` | Forecast and destinations for a player not in the data |
 
-Input and output shapes are documented at the top of `recruitment_engine.py` and `club_analysis.py`.
+Input and output shapes are in `INTEGRATION.md`.
+
+## Backtests
+
+`python -m recruitment.backtest` (about 30 seconds) writes `reports/backtests.json`:
+- **R1, forecasts vs value unchanged: real.**
+- **R2, recommended players vs price peers: lucky** (better on average, but the interval crosses zero).
 
 ## Scoring
 
@@ -55,7 +65,8 @@ includes the weights used and any `preferred_attributes` the data can't measure 
 | `club_analysis.py` | Squad breakdown and needs |
 | `forecasting.py` | Leak-free historical value forecasts with uncertainty |
 | `destinations.py` | Club destination compatibility rankings |
-| `backtest.py` | Recommendation hypothesis backtest against random peers |
+| `custom_profile.py` | Forecast and destinations for a custom player |
+| `backtest.py` | R1 and R2 backtests in the research engine's result shape |
 
 ## Open questions for the team
 

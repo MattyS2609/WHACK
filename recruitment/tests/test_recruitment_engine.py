@@ -194,3 +194,15 @@ def test_valuation_model_gets_its_expected_inputs(players, monkeypatch):
     assert lee == {
         "age_at_season_start": 21, "minutes_played": 2600, "goals": 2, "assists": 3,
     }
+
+
+def test_recommendations_prepare_forecast_data_once(players, monkeypatch):
+    from recruitment import forecasting
+
+    calls = []
+    original = forecasting.season_table
+    monkeypatch.setattr(forecasting, "season_table", lambda frame: calls.append(1) or original(frame))
+
+    recommend_players({"club": "Northbridge FC", "position": "Centre-Forward", "budget": 1e9}, players)
+
+    assert len(calls) == 1

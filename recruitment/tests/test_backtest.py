@@ -1,45 +1,71 @@
 import pandas as pd
+import pytest
 
 from recruitment.backtest import backtest_forecasts, backtest_recommendations
+from research.hypotheses import finalize
+
+# Fields Developer 2's research engine needs to Holm-adjust and judge an external result.
+RESEARCH_FIELDS = {"id", "question", "baseline_label", "challenger_label", "improvement_eur", "ci_95",
+                   "p_value", "seasons_won", "seasons_won_count", "test_seasons_count", "per_season"}
 
 
-def test_recommendation_backtest_returns_hypothesis_result():
-    players = pd.DataFrame([
-        {"player_id": 1, "season_start_year": 2022, "sub_position": "Centre-Forward",
-         "age_at_season_start": 21, "minutes_played": 2500, "goals": 10, "assists": 2,
-         "market_value_in_eur": 10_000_000, "current_club_name": "A", "name": "One"},
-        {"player_id": 1, "season_start_year": 2023, "sub_position": "Centre-Forward",
-         "age_at_season_start": 22, "minutes_played": 2500, "goals": 12, "assists": 3,
-         "market_value_in_eur": 15_000_000, "current_club_name": "A", "name": "One"},
-        {"player_id": 2, "season_start_year": 2022, "sub_position": "Centre-Forward",
-         "age_at_season_start": 22, "minutes_played": 2200, "goals": 5, "assists": 1,
-         "market_value_in_eur": 10_000_000, "current_club_name": "B", "name": "Two"},
-        {"player_id": 2, "season_start_year": 2023, "sub_position": "Centre-Forward",
-         "age_at_season_start": 23, "minutes_played": 2200, "goals": 6, "assists": 1,
-         "market_value_in_eur": 11_000_000, "current_club_name": "B", "name": "Two"},
-    ])
-    result = backtest_recommendations(players, as_of_season=2022, draws=20)
-
-    assert result["id"] == "H3-recommendations"
-    assert "ci_95" in result and len(result["ci_95"]) == 2
-    assert result["verdict"] in {"real", "lucky", "inconclusive"}
+def _row(player_id, season, value, goals=2, position="Centre-Forward", age=None, **extra):
+    return {"player_id": player_id, "season_start_year": season, "sub_position": position,
+            "age_at_season_start": age if age is not None else 20 + season - 2020,
+            "minutes_played": 2500, "goals": goals, "assists": 1, "historical_market_value_in_eur": value,
+            "market_value_in_eur": 99_000_000, "name": f"P{player_id}", "current_club_name": "A", **extra}
 
 
-def test_forecast_backtest_compares_with_unchanged_baseline():
-    players = pd.DataFrame([
-        {"player_id": 1, "season_start_year": 2021, "sub_position": "Centre-Forward",
-         "age_at_season_start": 20, "minutes_played": 2500, "goals": 10, "assists": 2,
-         "market_value_in_eur": 8_000_000, "name": "One", "current_club_name": "A"},
-        {"player_id": 1, "season_start_year": 2022, "sub_position": "Centre-Forward",
-         "age_at_season_start": 21, "minutes_played": 2500, "goals": 11, "assists": 2,
-         "market_value_in_eur": 12_000_000, "name": "One", "current_club_name": "A"},
-        {"player_id": 1, "season_start_year": 2023, "sub_position": "Centre-Forward",
-         "age_at_season_start": 22, "minutes_played": 2500, "goals": 12, "assists": 3,
-         "market_value_in_eur": 16_000_000, "name": "One", "current_club_name": "A"},
-    ])
+def _steady_growth(players=10):
+    """Every player gains exactly 2m per season, so similar players predict it perfectly."""
+    return pd.DataFrame([_row(pid, season, 5_000_000 + pid * 100_000 + (season - 2020) * 2_000_000)
+                         for pid in range(players) for season in range(2020, 2025)])
 
-    result = backtest_forecasts(players, as_of_season=2022, draws=20)
 
-    assert result["id"] == "H3-forecast"
+def test_forecast_backtest_beats_unchanged_value_when_growth_is_predictable():
+    result = backtest_forecasts(_steady_growth(), as_of_season=[2022, 2023], draws=200)
+
+    assert result["id"] == "R1-forecast"
     assert result["baseline"]["model"] == "value_unchanged"
-    assert len(result["ci_95"]) == 2
+    assert result["improvement_eur"] == pytest.approx(2_000_000, rel=0.05)
+    assert result["seasons_won"] == "2/2"
+    assert result["ci_95"][0] > 0
+    assert result["p_value"] < 0.05
+
+
+def test_forecast_backtest_uses_season_values_not_todays_value():
+    result = backtest_forecasts(_steady_growth(), as_of_season=2022, draws=50)
+
+    # market_value_in_eur (today's value) is 99m on every row; season values are ~10m.
+    assert result["baseline_mae"] == pytest.approx(2_000_000, rel=0.05)
+
+
+def test_recommendation_backtest_detects_scorers_gaining_more_than_price_peers():
+    rows = []
+    for pid in range(24):
+        scorer = pid % 2 == 0
+        for season in (2022, 2023):
+            gain = 3_000_000 if scorer and season == 2023 else 0
+            rows.append(_row(pid, season, 10_000_000 + gain, goals=15 if scorer else 0, age=24))
+    result = backtest_recommendations(pd.DataFrame(rows), as_of_season=2022, top_n=6, draws=200)
+
+    assert result["id"] == "R2-recommendations"
+    assert result["improvement_eur"] > 0
+    assert result["seasons_won"] == "1/1"
+
+
+def test_backtests_produce_results_the_research_engine_can_judge():
+    forecast = backtest_forecasts(_steady_growth(), as_of_season=[2022, 2023], draws=50)
+    recommendations = backtest_recommendations(_steady_growth(), as_of_season=[2022, 2023], draws=50)
+
+    for result in (forecast, recommendations):
+        assert RESEARCH_FIELDS <= set(result)
+    judged = finalize([forecast, recommendations])
+    assert {r["verdict"] for r in judged} <= {"real", "lucky", "inconclusive"}
+
+
+def test_backtest_without_observations_is_inconclusive():
+    result = backtest_forecasts(_steady_growth(), as_of_season=2030, draws=10)
+
+    assert result["rows"] == 0
+    assert result["verdict"] == "inconclusive"
