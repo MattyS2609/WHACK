@@ -30,7 +30,18 @@ Input and output shapes are documented at the top of `recruitment_engine.py` and
 
 `S = 0.35 × performance + 0.30 × tactical fit + 0.20 × value for money + 0.15 × age/potential`
 
-Each component is 0–100 relative to the other candidates. Weights live in `config.py`.
+Each part is a 0–100 percentile against **every player in the requested position**, so a score
+doesn't change depending on who else made the shortlist:
+
+| Part | Measured by |
+| --- | --- |
+| Performance | Goals + assists per 90 (or only the stats in `preferred_attributes`). Players under 900 minutes are treated as 900. |
+| Tactical fit | Minutes played, as evidence of being a regular starter. No tactical data exists in Transfermarkt. |
+| Value for money | `50 + (quality − price) / 2`, where quality is the average of the two above and price is the predicted value's percentile among market values in the position. |
+| Age / potential | Fixed scale: 100 at 21 or under, falling to 0 at 33. |
+
+Weights live in `config.py` and can be overridden per request with `"weights"`. The response
+includes the weights used and any `preferred_attributes` the data can't measure (`ignored_attributes`).
 
 ## Files
 

@@ -93,10 +93,41 @@ def test_missing_required_field_is_rejected(players):
         recommend_players({"club": "Northbridge FC", "position": "Defensive Midfield"}, players=players)
 
 
-@pytest.mark.skip(reason="step 3: scoring not built yet")
 def test_recommendations_are_ranked_by_score_between_0_and_100(players):
     result = recommend_players(DM_REQUEST, players=players)
     scores = [rec["suitability_score"] for rec in result["recommendations"]]
 
     assert scores == sorted(scores, reverse=True)
-    assert all(0 <= s <= 100 for s in scores)
+    assert all(isinstance(s, int) and 0 <= s <= 100 for s in scores)
+
+
+def test_score_is_the_weighted_sum_of_its_breakdown(players):
+    result = recommend_players(DM_REQUEST, players=players)
+
+    for rec in result["recommendations"]:
+        breakdown = rec["score_breakdown"]
+        assert set(breakdown) == set(config.WEIGHTS)
+        assert all(0 <= v <= 100 for v in breakdown.values())
+        weighted = sum(breakdown[k] * w for k, w in config.WEIGHTS.items())
+        assert rec["suitability_score"] == pytest.approx(weighted, abs=1)
+
+
+def test_custom_weights_change_the_ranking(players):
+    # All weight on age: Lee (21), Sam (23), Max (24).
+    only_age = {"performance": 0, "tactical_fit": 0, "value_for_money": 0, "age_potential": 1}
+    result = recommend_players({**DM_REQUEST, "weights": only_age}, players=players)
+
+    assert [rec["player_id"] for rec in result["recommendations"]] == [12, 19, 13]
+    assert result["weights"] == only_age
+
+
+def test_unknown_weight_is_rejected(players):
+    with pytest.raises(ValueError, match="pace"):
+        recommend_players({**DM_REQUEST, "weights": {"pace": 1}}, players=players)
+
+
+def test_unsupported_preferred_attributes_are_reported_not_invented(players):
+    request = {**DM_REQUEST, "preferred_attributes": ["goals", "interceptions"]}
+    result = recommend_players(request, players=players)
+
+    assert result["ignored_attributes"] == ["interceptions"]

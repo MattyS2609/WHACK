@@ -7,7 +7,8 @@ Interface (used by the backend and Developer 4):
         "position": "Defensive Midfield",
         "budget": 20000000,          # EUR, compared against predicted value
         "max_age": 25,
-        "preferred_attributes": [],  # only attributes that exist in the dataset
+        "preferred_attributes": [],  # optional; supported: config.PERFORMANCE_STATS
+        "weights": {...},            # optional; overrides config.WEIGHTS, rescaled to sum to 1
     })
 
 returns
@@ -16,6 +17,8 @@ returns
         "club": "Arsenal",
         "position": "Defensive Midfield",
         "currency": "EUR",
+        "weights": {"performance": 0.35, ...},  # weights actually used
+        "ignored_attributes": ["interceptions"],  # preferred attributes the data can't measure
         "recommendations": [
             {
                 "player_id": 123,
@@ -25,7 +28,8 @@ returns
                 "club": "...",
                 "predicted_value": 14000000,
                 "suitability_score": 92,
-                "score_breakdown": {"performance": 88, "tactical_fit": 95, ...},
+                "score_breakdown": {"performance": 88, "tactical_fit": 95,
+                                    "value_for_money": 70, "age_potential": 83},
                 "strengths": ["..."],
                 "weaknesses": ["..."],
             },
@@ -37,6 +41,7 @@ import pandas as pd
 
 from recruitment import config
 from recruitment.data import load_players
+from recruitment.scoring import resolve_weights, score_candidates, supported_attributes
 from recruitment.valuation import predicted_value
 
 COL = config.COLUMNS
@@ -57,20 +62,29 @@ def recommend_players(
     if players is None:
         players = load_players()
 
-    candidates = filter_candidates(_latest_season(players), requirements)
+    current = _latest_season(players)
+    position_pool = current[current[COL["position"]] == requirements["position"]]
+    candidates = filter_candidates(current, requirements)
     candidates = candidates.assign(
         predicted_value=[predicted_value(p) for p in candidates.to_dict("records")]
     )
     candidates = candidates[candidates["predicted_value"] <= requirements["budget"]]
 
-    # TODO step 3: score_candidates() and sort by suitability_score. Until then, order by value.
-    candidates = candidates.sort_values("predicted_value", ascending=False).head(top_n)
+    weights = resolve_weights(requirements.get("weights"))
+    scored = score_candidates(candidates, requirements, weights, reference=position_pool)
+    # Highest score first; on a tie, the cheaper player.
+    ranked = scored.sort_values(
+        ["suitability_score", "predicted_value"], ascending=[False, True]
+    ).head(top_n)
 
+    preferred = requirements.get("preferred_attributes") or []
     return {
         "club": requirements["club"],
         "position": requirements["position"],
         "currency": config.CURRENCY,
-        "recommendations": [_to_recommendation(p) for p in candidates.to_dict("records")],
+        "weights": weights,
+        "ignored_attributes": [a for a in preferred if a not in supported_attributes(preferred)],
+        "recommendations": [_to_recommendation(p) for p in ranked.to_dict("records")],
     }
 
 
@@ -113,8 +127,8 @@ def _to_recommendation(player: dict) -> dict:
         "position": str(player[COL["position"]]),
         "club": str(player[COL["club"]]),
         "predicted_value": int(player["predicted_value"]),
-        "suitability_score": None,  # step 3
-        "score_breakdown": {},      # step 3
+        "suitability_score": int(player["suitability_score"]),
+        "score_breakdown": {name: round(player[name]) for name in config.WEIGHTS},
         "strengths": [],            # step 4
         "weaknesses": [],           # step 4
     }

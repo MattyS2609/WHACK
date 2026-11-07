@@ -54,3 +54,14 @@ WEIGHTS = {
 }
 
 DEFAULT_TOP_N = 10
+
+# Stats that preferred_attributes may name. Anything else is ignored and reported back.
+PERFORMANCE_STATS = ["goals", "assists"]
+
+# Per-90 rates treat anyone below this many minutes as if they had played it,
+# so a single cameo goal can't produce an inflated rate.
+MIN_MINUTES_FOR_RATE = 900
+
+# Age/potential score: 100 at or below the first age, falling linearly to 0 at the second.
+AGE_FULL_SCORE = 21
+AGE_ZERO_SCORE = 33
