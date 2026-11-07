@@ -108,7 +108,7 @@ def backtest_recommendations(players: pd.DataFrame, as_of_season: int | Iterable
         challenger={"model": "recommendation_score", "top_n_per_position": top_n},
         baseline_label="same-position price peers",
         challenger_label="recommended players",
-        metric="value_gain_eur",
+        metric="mean_value_change_eur",
     )
 
 
@@ -164,6 +164,7 @@ def _result(frame: pd.DataFrame, seasons: list[int], draws: int, seed: int, extr
         "rows": int(len(frame)),
         "players": int(frame["player_id"].nunique()),
         "as_of_seasons": [_label(s) for s in seasons],
+        "p_value_method": f"One-sided paired permutation grouped by player, {max(draws, 1)} draws, seed {seed}",
         "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
     }
     return judge(result, hypotheses_tested=1)
@@ -183,6 +184,28 @@ def _mean(values: pd.Series) -> float:
 
 
 REPORT_PATH = config.REPO_ROOT / "recruitment" / "reports" / "backtests.json"
+EXTERNAL_FIELDS = ("id", "question", "metric", "baseline_label", "challenger_label",
+                   "improvement_eur", "ci_95", "p_value", "p_value_method")
+
+
+def external_result(result: dict) -> dict:
+    """A backtest result in exactly the shape `research.run.record_external_result` accepts.
+
+    Seasons without observations are left out; the research engine needs at least three.
+    """
+    per_season = [{"season": season, "improvement_eur": item["improvement_eur"], "observations": item["rows"]}
+                  for season, item in result["per_season"].items() if item["rows"] > 0]
+    return {**{field: result[field] for field in EXTERNAL_FIELDS}, "per_season": per_season}
+
+
+def record_backtests(results: list[dict]) -> list[dict]:
+    """Add the results to the research report, which re-applies Holm across every hypothesis.
+
+    Returns the judged results. Needs an existing report (`python -m research.run`).
+    """
+    from research.run import record_external_result
+
+    return [record_external_result(external_result(result)) for result in results]
 
 
 def run_backtests(players: pd.DataFrame | None = None) -> list[dict]:
@@ -194,15 +217,17 @@ def run_backtests(players: pd.DataFrame | None = None) -> list[dict]:
 
 
 def main() -> None:
-    """`python -m recruitment.backtest` writes recruitment/reports/backtests.json."""
+    """`python -m recruitment.backtest` writes recruitment/reports/backtests.json and adds
+    R1 and R2 to research/reports/latest.json."""
     import json
 
     results = run_backtests()
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(json.dumps(results, indent=2) + "\n")
-    for result in results:
-        print(f"{result['id']}: {result['explanation']}")
     print(f"Wrote {REPORT_PATH.relative_to(config.REPO_ROOT)}")
+    for judged in record_backtests(results):
+        print(f"{judged['id']}: {judged['explanation']}")
+    print("Added R1 and R2 to research/reports/latest.json")
 
 
 if __name__ == "__main__":

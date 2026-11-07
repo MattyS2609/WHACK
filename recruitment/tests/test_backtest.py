@@ -69,3 +69,38 @@ def test_backtest_without_observations_is_inconclusive():
 
     assert result["rows"] == 0
     assert result["verdict"] == "inconclusive"
+
+
+def test_external_results_match_the_research_engine_contract():
+    from recruitment.backtest import external_result
+    from research.external import normalize_external_result
+
+    players = _steady_growth()
+    for result in (backtest_forecasts(players, draws=50), backtest_recommendations(players, draws=50)):
+        external = external_result(result)
+        normalized = normalize_external_result(external)  # raises on any mismatch
+        assert normalized["id"] == result["id"]
+        assert normalized["test_seasons_count"] >= 3
+        assert "permutation" in external["p_value_method"]
+
+
+def test_record_backtests_adds_r1_and_r2_to_the_report(tmp_path, monkeypatch):
+    import json
+
+    from research import config as research_config
+    from recruitment.backtest import record_backtests
+
+    from research.report import build_report
+
+    report = build_report([], [], {"source": "test", "sha256": None, "rows": 0, "players": 0,
+                                   "seasons_available": []})
+    (tmp_path / "latest.json").write_text(json.dumps(report))
+    monkeypatch.setattr(research_config, "REPORT_JSON", tmp_path / "latest.json")
+    monkeypatch.setattr(research_config, "REPORT_MD", tmp_path / "latest.md")
+    players = _steady_growth()
+
+    judged = record_backtests([backtest_forecasts(players, draws=50), backtest_recommendations(players, draws=50)])
+
+    assert [r["id"] for r in judged] == ["R1-forecast", "R2-recommendations"]
+    saved = json.loads((tmp_path / "latest.json").read_text())
+    assert {"R1-forecast", "R2-recommendations"} <= {r["id"] for r in saved["results"]}
