@@ -1,6 +1,6 @@
 # Research report: player valuation
 
-Generated 2026-11-07T19:25:50+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
+Generated 2026-11-07T21:37:42+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
 
 Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 2021/22, 2022/23, 2023/24; final confirmation season: 2024/25.
 
@@ -14,7 +14,7 @@ Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 
 | H4 | Do different player positions need different valuation models? | **inconclusive** | -€38k | -€60k to -€19k | 0/4 | 1.000 |
 | H5 | Does knowing a player's age improve predictions of their future market value? | **real** | €97k | €79k to €116k | 4/4 | 0.002 |
 
-Improvement is the baseline's mean absolute error minus the challenger's, per prediction; positive means the challenger was more accurate.
+For valuation comparisons, improvement is baseline MAE minus challenger MAE. External value-gain comparisons use challenger gain minus baseline gain. Positive improvement always favours the challenger.
 
 ### H1: Does a player's previous valuation predict their next value more accurately than performance statistics alone?
 

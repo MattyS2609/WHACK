@@ -102,9 +102,16 @@ def render_markdown(report: dict) -> str:
         lines.append(
             f"| {r['id']} | {r['question']} | **{r['verdict']}** | {money(r['improvement_eur'])} | "
             f"{money(r['ci_95'][0])} to {money(r['ci_95'][1])} | {r['seasons_won']} | {r['p_adjusted']:.3f} |")
-    lines += ["", "Improvement is the baseline's mean absolute error minus the challenger's, per prediction; "
-              "positive means the challenger was more accurate.", ""]
+    lines += ["", "For valuation comparisons, improvement is baseline MAE minus challenger MAE. "
+              "External value-gain comparisons use challenger gain minus baseline gain. "
+              "Positive improvement always favours the challenger.", ""]
     for r in report["results"]:
+        if r.get("source") == "external":
+            lines += [f"### {r['id']}: {r['question']}", "",
+                      f"- Metric: {r['metric']}; positive improvement favours the challenger.",
+                      f"- {r['explanation']}", f"- Significance method: {r['p_value_method']}",
+                      "- External comparison: final-season and shuffled-target evidence not supplied.", ""]
+            continue
         f = r["final_holdout"]
         lines += [
             f"### {r['id']}: {r['question']}",
