@@ -1,0 +1,96 @@
+# Project plan 3: fix the audit's errors and close the gaps with the brief
+
+Follows [`project_plan2.md`](project_plan2.md) and the audit of `main` on 2026-11-07. Work happens on `main`, one milestone at a time.
+
+**Rules:**
+- Test-first where behaviour changes.
+- Commit at each checkpoint where `python -m pytest -q`, `npx next build` and `npx next lint` all pass.
+- Tick a milestone only after its checks pass and its endpoints have been exercised on real data.
+- Never invent statistics. The real, lucky and inconclusive rules are unchanged.
+
+## Starting point
+
+All 206 tests pass and the frontend builds. Every Developer 3 endpoint works on real data, and R1 and R2 are in the research report.
+
+**Open errors from the audit:**
+
+| # | Problem | Brief section |
+| --- | --- | --- |
+| E1 | Every player's predicted value is a constant €3.0m. The model is the previous-valuation baseline, but `/players` reads `cleaned_players.csv`, which has no previous valuation, so the model falls back to the training median. | §1 |
+| E2 | Custom analysis returns the same €3.0m, with no forecast and no destinations. | §7 Custom Player Analysis |
+| E3 | `ResearchDetail.tsx` isn't mounted, so per-season evidence, error breakdowns, feature importance and limitations aren't shown. | §5 Stage 3–5, §7 |
+| E4 | The assistant returns 503 whenever Ollama isn't running, so the assistant demo step fails. | §5 |
+| E5 | `/research/allowed` is defined twice. | — |
+| E6 | `project_brief.md` line 5 still says "top five football leagues". | §6 |
+| E7 | The README is missing the backtest command and the smoke demo. `.DS_Store` files are committed. Player search needs exact accents. | AGENTS.md |
+
+**Gaps with the brief:**
+
+| # | Gap | Brief section |
+| --- | --- | --- |
+| G1 | The player dashboard has no season-by-season performance trajectory, and no forecast evidence or confidence. | §7 Player Valuation |
+| G2 | The club dashboard doesn't show predicted development in market value, and the position is a free-text field. | §7 Club Recruitment |
+| G3 | Error analysis doesn't name systematic weaknesses (for example, over-valuing a particular age band). | §5 Stage 4 |
+| G4 | Every assistant hypothesis gets the id `assistant-1`, so each new run overwrites the previous one in the report. | §5 Stage 1 |
+
+## Milestone 1: correct numbers (demo-critical)
+
+- [ ] **1.1 Real predicted values for players in the data (E1).**
+  - Profiles and search results are valued using the serving row in `data/processed/valuation_players.csv`, which has the previous valuation, its date and the cutoff.
+  - *Accept:* two different players get different predicted values, and Kökçü's predicted value is his previous valuation, not €3.0m.
+- [ ] **1.2 Custom players are valued honestly (E2).**
+  - An optional `previous_value` (with its date) uses the selected baseline model.
+  - Without it, a statistics-only model makes the estimate, labelled as such, with its own validation error band.
+  - Never return the training median.
+  - *Accept:* different statistics give different values, and the response names the model used.
+- [ ] **1.3 Custom analysis includes a forecast and destinations (E2).**
+  - `/custom-player/analyse` calls `recruitment.analyse_custom_profile` for windows 0–2.
+  - An invalid position returns 422.
+  - *Accept:* the response has `forecasts` and `destinations` for windows 0, 1 and 2.
+- [ ] **1.4 Remove the duplicate `/research/allowed` route (E5).**
+  - *Accept:* exactly one route is registered for that path.
+
+**Files:** `valuation/serving.py`, `backend/routes/players.py` and tests.
+
+## Milestone 2: dashboards match brief §7
+
+- [ ] **2.1 Mount `ResearchDetail` (E3).** Each result can be expanded to show per-season evidence, the final season, the chance baseline, the best model's error breakdowns and feature importance, and the limitations. *Accept:* the build passes, and the research page receives `best_model`.
+- [ ] **2.2 Player dashboard (G1, E7).**
+  - The profile returns `season_stats` (minutes, goals, assists and season value for each season), shown as a trajectory table.
+  - The forecast shows confidence and evidence, and explains `insufficient_data`.
+  - Destinations show their compatibility score.
+  - Search ignores accents ("Kokcu" finds Kökçü).
+  - *Accept:* route tests and a check on real data.
+- [ ] **2.3 Club dashboard (G2).**
+  - Positions come from a dropdown filled by `/positions`.
+  - Each recommendation includes `forecast_growth_pct` (predicted development) and its current market value.
+  - *Accept:* a recruitment test and the UI build.
+- [ ] **2.4 Custom analysis UI (E2).** Position dropdown, optional previous value, the model used, forecast ranges, and destinations for windows 0–2. *Accept:* the build passes, and the custom endpoint works on real data.
+
+**Files:** `frontend/app/page.tsx`, `frontend/lib/api.ts`, `backend/routes/players.py`, `recruitment/recruitment_engine.py`.
+
+## Milestone 3: research assistant and error analysis (brief §5)
+
+- [ ] **3.1 The assistant works offline (E4).**
+  - If Ollama can't be reached, the summary and scouting report fall back to a template built only from the supplied numbers, labelled `source: "template"`.
+  - The hypothesis proposal falls back to the first allowed configuration not yet tested.
+  - *Accept:* the endpoints return 200 with Ollama stopped, and the text contains only supplied numbers.
+- [ ] **3.2 Unique assistant hypothesis ids (G4).** The id is derived from the configuration (for example `assistant-xgboost-3f2a`), so new runs add to the report instead of overwriting. *Accept:* two different configurations get two different ids.
+- [ ] **3.3 Systematic error findings (G3).**
+  - `research/findings.py` derives findings from the best model's breakdowns: the group with the worst error and the largest over- or under-valuation per dimension.
+  - Findings are stated in plain English with their row counts, and small groups are skipped.
+  - They're added to the report as `error_findings` and shown in `latest.md` and the UI.
+  - *Accept:* unit tests on synthetic breakdowns, and the real report has findings.
+
+**Files:** `backend/routes/assistant.py`, `research/findings.py`, `research/report.py`, `frontend/components/ResearchDetail.tsx`.
+
+## Milestone 4: brief consistency, documentation and checks
+
+- [ ] **4.1 Brief wording (E6).** Line 5 names the six domestic competitions.
+- [ ] **4.2 README (E7).** Run order (data, train, research, backtest, API, frontend), the smoke demo, the assistant's offline behaviour, and every environment variable.
+- [ ] **4.3 Housekeeping (E7).** Remove the committed `.DS_Store` files and ignore them.
+- [ ] **4.4 End-to-end check.** Run the full test suite, the frontend build and lint, and the demo journey on real data. Record the results below.
+
+## Results
+
+The results are recorded below as each milestone completes.
