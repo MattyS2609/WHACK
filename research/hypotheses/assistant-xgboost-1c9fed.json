@@ -1,6 +1,6 @@
 {
   "id": "assistant-xgboost-1c9fed",
-  "question": "Find valuation approaches that beat a simple heuristic.",
+  "question": "Does the player's age at the start of the season add to the previous value?",
   "baseline": {
     "model": "previous_value",
     "features": [
