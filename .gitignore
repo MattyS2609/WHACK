@@ -26,3 +26,5 @@ pnpm-debug.log*
 
 # Frontend unit-test build output
 /frontend/.unit-build/
+
+/research/history/*
