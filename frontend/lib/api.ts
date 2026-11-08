@@ -144,6 +144,15 @@ export async function runHypothesisBatch(hypotheses: unknown[]): Promise<Researc
   return body.results;
 }
 
+export async function resetResearch(): Promise<{ archived_count: number; history_path: string | null; report: ResearchReport }> {
+  const body = await request<{ archived_count: number; history_path: string | null; report: any }>("/research/reset", { method: "POST" });
+  return { archived_count: body.archived_count, history_path: body.history_path, report: {
+    results: body.report.results ?? [], best_model: body.report.best_model ?? null,
+    limitations: body.report.limitations ?? [], error_findings: body.report.error_findings ?? [],
+    consistency: body.report.consistency ?? null,
+  } };
+}
+
 export type Combination = { parents: string[]; reason: string; result: ResearchResult | null; beats_best_parent: boolean };
 
 export async function combineHypotheses(): Promise<Combination> {

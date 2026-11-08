@@ -80,6 +80,7 @@ Each side is an experiment config: `model` (`median`, `previous_value`, `random_
 | `POST /research/run` | Runs one hypothesis and returns its result (422 if invalid) |
 | `POST /research/run-batch` | `{"hypotheses": [...]}` (at most 6): runs them together under one Holm correction; duplicates return `duplicate_of` |
 | `POST /research/combine` | Merges the best real hypotheses and tests the result: `{"parents", "reason", "result", "beats_best_parent"}` |
+| `POST /research/reset` | Archives submitted hypotheses under `research/history/` and resets the active report to built-in hypotheses |
 
 ## Files
 

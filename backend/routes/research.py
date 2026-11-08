@@ -16,7 +16,8 @@ from research import config
 from research.data import load_research_data
 from research.hypotheses import BUILTIN_HYPOTHESES, normalize_hypothesis
 from research.report import load_report
-from research.run import run_batch, run_combination, run_submitted, submitted_hypotheses
+from research.run import (reset_submitted_hypotheses, run_batch, run_combination,
+                          run_submitted, submitted_hypotheses)
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -101,6 +102,17 @@ def run_many(body: dict[str, Any], data: pd.DataFrame = Depends(get_research_dat
         return {"results": run_batch(hypotheses, data=data)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/reset")
+def reset(data: pd.DataFrame = Depends(get_research_data)) -> dict[str, Any]:
+    """Archive submitted hypotheses and reset the active report to built-ins."""
+    try:
+        result = reset_submitted_hypotheses(data=data)
+        return {"archived_count": result["archived_count"], "history_path": result["history_path"],
+                "report": result["report"]}
+    except (OSError, ValueError) as error:
+        raise HTTPException(status_code=500, detail=f"Could not reset hypotheses: {error}") from error
 
 
 @router.post("/combine")

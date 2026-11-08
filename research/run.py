@@ -7,7 +7,9 @@ Writes research/experiments/<id>.json, research/reports/latest.json and latest.m
 
 import argparse
 import json
+import shutil
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from research import config
@@ -58,6 +60,19 @@ def submitted_hypotheses(directory: Path | None = None) -> list[dict]:
     if not directory.is_dir():
         return []
     return [json.loads(path.read_text()) for path in sorted(directory.glob("*.json"))]
+
+
+def reset_submitted_hypotheses(data=None) -> dict:
+    """Rebuild the active report with built-ins, then archive submitted hypotheses."""
+    report = run_research(hypotheses=BUILTIN_HYPOTHESES, write=True, data=data)
+    submitted = sorted(config.SUBMITTED_DIR.glob("*.json")) if config.SUBMITTED_DIR.is_dir() else []
+    archive = config.HISTORY_DIR / datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+    if submitted:
+        archive.mkdir(parents=True, exist_ok=True)
+        for path in submitted:
+            shutil.move(str(path), str(archive / path.name))
+    return {"report": report, "archived_count": len(submitted),
+            "history_path": str(archive.relative_to(config.RESEARCH_DIR)) if submitted else None}
 
 
 def experiment_record(run: ExperimentRun, data) -> dict:

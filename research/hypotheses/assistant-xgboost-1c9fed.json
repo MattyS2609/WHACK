@@ -1,6 +1,6 @@
 {
   "id": "assistant-xgboost-1c9fed",
-  "question": "Does this configuration improve MAE?",
+  "question": "Find valuation approaches that beat a simple heuristic.",
   "baseline": {
     "model": "previous_value",
     "features": [

@@ -12,6 +12,7 @@ from valuation.config import CATEGORICAL_FEATURES, NUMERIC_FEATURES
 RESEARCH_DIR = Path(__file__).resolve().parent
 EXPERIMENTS_DIR = RESEARCH_DIR / "experiments"
 SUBMITTED_DIR = RESEARCH_DIR / "hypotheses"
+HISTORY_DIR = RESEARCH_DIR / "history"
 REPORTS_DIR = RESEARCH_DIR / "reports"
 REPORT_JSON = REPORTS_DIR / "latest.json"
 REPORT_MD = REPORTS_DIR / "latest.md"

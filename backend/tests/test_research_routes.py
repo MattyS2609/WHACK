@@ -68,6 +68,26 @@ def test_assistant_style_hypothesis_runs_and_joins_the_report(client):
     assert "assistant-1" in [h["id"] for h in client.get("/research/hypotheses").json()]
 
 
+def test_reset_archives_submitted_hypotheses_and_clears_active_report(client):
+    run_research(data=DATA)
+    hypothesis = {"id": "assistant-reset", "question": "Reset me",
+                  "baseline": {"model": "previous_value"},
+                  "challenger": {"model": "xgboost", "features": ["previous_value", "goals"]},
+                  "submitted_by": "assistant"}
+    assert client.post("/research/run", json=hypothesis).status_code == 200
+
+    response = client.post("/research/reset")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["archived_count"] == 1
+    assert body["history_path"]
+    assert "assistant-reset" not in [r["id"] for r in body["report"]["results"]]
+    assert [r["id"] for r in client.get("/research/report").json()["results"]] == ["H1", "H2", "H3", "H4", "H5"]
+    assert not list(config.SUBMITTED_DIR.glob("*.json"))
+    assert (config.RESEARCH_DIR / body["history_path"] / "assistant-reset.json").is_file()
+
+
 def test_assistant_replaces_a_proposal_identical_to_its_baseline(client, monkeypatch):
     monkeypatch.setattr(assistant_routes, "_llm", lambda data, label, **kwargs: json.dumps({"hypotheses": [{
         "question": "Same as baseline?", "baseline_model": "previous_value", "baseline_features": ["previous_value"],
