@@ -136,3 +136,18 @@ def test_profile_league_is_the_current_clubs_league(search_client):
     body = search_client.get("/players/5").json()
 
     assert body["club"] == "Away FC" and body["league"] == "ES1"
+
+
+def test_valuation_history_loads_whatever_the_working_directory(client, monkeypatch, tmp_path):
+    history = tmp_path / "valuation_history.csv"
+    pd.DataFrame({"player_id": [19, 19, 7], "date": ["2024-06-01", "2023-06-01", "2024-01-01"],
+                  "market_value_in_eur": [5_000_000, 3_000_000, 1], "club_id": [1, 1, 2]}).to_csv(history, index=False)
+    monkeypatch.setattr(routes, "VALUATION_HISTORY_PATH", history)
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    body = client.get("/players/19").json()
+
+    assert body["valuation_history"] == [{"date": "2023-06-01", "value": 3_000_000.0},
+                                         {"date": "2024-06-01", "value": 5_000_000.0}]

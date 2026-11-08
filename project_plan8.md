@@ -21,7 +21,7 @@ An analysis of `main` for defects that can be fixed without changing any interfa
 
 - [x] **S1** `frontend/lib/format.ts` `formatMoney`, re-exported from `api.ts`, with unit tests.
 - [x] **S2** `describeError` in `frontend/lib/format.ts`, used by `request` in `api.ts`, with unit tests.
-- [ ] **S3** Valuation history read from `DATA_DIR` and cached per file version, with a backend test run from a different working directory.
+- [x] **S3** Valuation history read from `DATA_DIR` and cached per file version, with a backend test run from a different working directory.
 - [ ] **S4** Fix the stale lines in the recruitment docs, and add `npm test` to the README.
 
 ## Results
@@ -33,3 +33,9 @@ The results are recorded below as each fix completes.
 - `request` now shows validation errors as, for example, "age: Input should be greater than 0".
 - `api.ts` keeps exporting `formatMoney`, so no caller changed.
 - `npm test`: 10 passed (6 new). `next build` and `next lint` are clean.
+
+**S3 (done).**
+- The history path is now absolute (`DATA_DIR`), and the file is grouped by player once per version (modification time and size).
+- **On real data,** the history is identical to the old method for Saka (24 valuations), Kökçü (25) and Abdelli (20).
+- **Speed:** after the first request (1.35 seconds, which also warms the other caches), each profile takes about 0.01 seconds, down from 0.1–0.3.
+- A new test confirms that history loads when the API runs from a different working directory. `pytest`: 275 passed.

@@ -12,7 +12,11 @@ from pydantic import BaseModel, Field
 from recruitment import analyse_custom_profile
 from recruitment.data import current_players, load_players
 from recruitment.scope import in_scope_players, latest_clubs, load_clubs
+from data.contracts import DATA_DIR
 from valuation.serving import value_custom_profile, value_player
+
+# Absolute, so profiles keep their history whatever directory the API is started from.
+VALUATION_HISTORY_PATH = DATA_DIR / "processed" / "valuation_history.csv"
 
 router = APIRouter(tags=["players"])
 
@@ -137,12 +141,26 @@ def player_profile(player_id: str) -> dict:
         raise HTTPException(status_code=404, detail=f"Player {player_id} was not found")
     profile = _profile(matches.iloc[0])
     profile["season_stats"] = _season_stats(player_id)
-    history_path = Path("data/processed/valuation_history.csv")
-    if history_path.exists():
-        history = pd.read_csv(history_path)
-        history = history[history["player_id"].astype(str) == player_id].sort_values("date")
-        profile["valuation_history"] = [{"date": str(row["date"]), "value": float(row["market_value_in_eur"])} for _, row in history.iterrows()]
+    profile["valuation_history"] = _valuation_history(player_id)
     return profile
+
+
+def _valuation_history(player_id: str) -> list[dict]:
+    """Every recorded valuation for the player, oldest first; empty if the file is missing."""
+    path = Path(VALUATION_HISTORY_PATH)
+    if not path.is_file():
+        return []
+    stat = path.stat()
+    return _history_by_player(str(path), stat.st_mtime_ns, stat.st_size).get(str(player_id), [])
+
+
+@lru_cache(maxsize=1)
+def _history_by_player(path: str, modified_ns: int, size: int) -> dict[str, list[dict]]:
+    """The valuation history grouped by player, loaded once per file version (mtime and size)."""
+    history = pd.read_csv(path, usecols=["player_id", "date", "market_value_in_eur"]).sort_values("date", kind="stable")
+    return {str(pid): [{"date": str(date), "value": float(value)}
+                       for date, value in zip(group["date"], group["market_value_in_eur"])]
+            for pid, group in history.groupby("player_id", sort=False)}
 
 
 class CustomPlayer(BaseModel):
