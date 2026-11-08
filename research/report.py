@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timezone
 
 from research import config
+from research.consistency import check as consistency_check
 from research.findings import error_findings
 from research.hypotheses import describe
 from research.statistics import money
@@ -69,6 +70,7 @@ def build_report(results: list[dict], experiments: list[dict], data_info: dict) 
             "feature_importance": best["feature_importance"],
         },
         "error_findings": error_findings(best),
+        "consistency": consistency_check(results),
         "limitations": LIMITATIONS,
     }
 
@@ -147,6 +149,13 @@ def render_markdown(report: dict) -> str:
                       "| --- | --- |"]
             lines += [f"| {item['feature']} | {money(item['mae_increase_eur'])} |" for item in best["feature_importance"]]
             lines.append("")
+    consistency = report.get("consistency")
+    if consistency:
+        lines += ["## Consistency across hypotheses", "",
+                  "All checks passed." if consistency["ok"] else "**Some checks failed.**", "",
+                  "| Check | Result | Detail |", "| --- | --- | --- |"]
+        lines += [f"| {c['name'].replace('_', ' ')} | {'pass' if c['passed'] else 'FAIL'} | {c['detail']} |"
+                  for c in consistency["checks"]] + [""]
     findings = report.get("error_findings") or []
     if findings:
         lines += ["## Systematic errors", "",

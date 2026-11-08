@@ -124,7 +124,7 @@ export async function analyseCustomPlayer(input: Record<string, unknown>): Promi
 export async function fetchResearchReport(): Promise<ResearchReport> {
   const body = await request<any>("/research/report");
   return { results: body.results ?? [], best_model: body.best_model ?? null, limitations: body.limitations ?? [],
-           error_findings: body.error_findings ?? [] };
+           error_findings: body.error_findings ?? [], consistency: body.consistency ?? null };
 }
 
 export async function fetchResearch(): Promise<ResearchResult[]> {

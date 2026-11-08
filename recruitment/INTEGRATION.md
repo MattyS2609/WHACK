@@ -254,7 +254,7 @@ python -m pytest backend             # API tests
 | Endpoint | Returns | Errors |
 | --- | --- | --- |
 | `GET /positions` | `config.POSITIONS`, for the form's position dropdown | n/a |
-| `GET /clubs` | Sorted club names (`list_clubs()`) | n/a |
+| `GET /clubs` | Sorted names of clubs in the six domestic leagues (`list_clubs()`) | n/a |
 | `GET /clubs/{club}/needs` | `analyse_club()` output. `{club}` is the club **name**, URL-encoded (`Northbridge%20FC`) | 404 `{"detail": "Unknown club ..."}` |
 | `POST /recommendations` | `recommend_players()` output; JSON body as in the input table above | 422: FastAPI validation errors (`detail` is a list) for missing/invalid fields or `budget <= 0`; engine errors (`detail` is a string) for an unknown position or invalid weights |
 | `GET /players/{player_id}/forecast` | `forecast_player_value()` output | 404 for an unknown player; `status: "insufficient_data"` (200) without a recent season |
@@ -272,6 +272,15 @@ Frontend notes:
 - `strengths`/`weaknesses` can be empty (an average player has neither); handle empty lists.
 - Each recommendation includes raw `stats` (league, minutes, goals, assists) for the shortlist and scouting reports. Anything else (e.g. date of birth, nationality) comes from `GET /players/{id}`.
 - For LLM scouting reports, use only fields from this response or the player record; `strengths`, `weaknesses` and `stats` are measured facts, so keep the LLM's opinions visibly separate. `tactical_fit` is measured from minutes played, not tactics; prompts should not describe it as tactical analysis.
+
+## League scope
+
+Club recruitment covers the six domestic leagues in the brief: `config.LEAGUES` (GB1, ES1, L1, FR1, NL1, PO1), taken from `valuation.features.DOMESTIC_COMPETITIONS`. A club's league is its latest season's league in `data/processed/clubs.csv`.
+- `list_clubs()` only lists in-scope clubs.
+- `recommend_players()` only shortlists players whose current club is in scope (matched by `current_club_id`, or by name).
+- `recommend_destinations()` only ranks in-scope clubs.
+
+Rules live in `recruitment/scope.py`. If the club table has no league column, or describes none of the players' clubs, nothing is filtered.
 
 ## Known limitations
 

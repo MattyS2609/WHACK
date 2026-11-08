@@ -38,6 +38,18 @@ Most accurate approach: the previous-valuation baseline (MAE €1.54m in test se
 - **Walk-forward:** for each test season, models train only on earlier seasons whose target value was observed by that season's cutoff. 2024/25 is a final season, reported for confirmation and never used for any choice or verdict.
 - **Per hypothesis:** MAE and RMSE for both sides; a 95% interval for the improvement (bootstrap over players); seasons won; a paired permutation p-value (randomly swapping the two models' errors per player); Holm adjustment across every hypothesis in the report; and a shuffled-target chance baseline for context.
 - **Verdict:** **real** if adjusted p < 0.05, the interval excludes zero and the challenger wins at least two thirds of test seasons. **Lucky** if it looks better but fails any of these. **Inconclusive** otherwise; `outcome` says whether the baseline was clearly better.
+- **Batches:** several hypotheses can be tested together (`run_batch`, at most 6). They join one Holm correction with everything else in the report. A configuration already in the report under another id is not rerun; its result is returned with `duplicate_of`.
+- **Combinations (`combine.py`):**
+  - Parents are "real", challenger-better hypotheses with a learning-model challenger, up to three, ranked by walk-forward MAE.
+  - Their features are merged, and the merged model is tested against the best parent's own challenger, so "real" means it beats its strongest parent.
+  - When no combination is worthwhile, the reason is given instead.
+- **Consistency (`consistency.py`):** the report's `consistency` section checks that every model hypothesis:
+  - uses the standard test seasons;
+  - is the only test of its configuration;
+  - has an outcome that matches its MAEs;
+  - reports identical errors for experiments it shares with other hypotheses;
+  - comes from one data snapshot (`data_fingerprint`);
+  - is adjusted in one Holm family with all the others.
 
 ## Adding a hypothesis
 
@@ -64,6 +76,8 @@ Each side is an experiment config: `model` (`median`, `previous_value`, `random_
 | `GET /research/experiments` | Every experiment's config, results, breakdowns and feature importance |
 | `GET /research/report` | The report; verdicts under `results` (404 before the first run) |
 | `POST /research/run` | Runs one hypothesis and returns its result (422 if invalid) |
+| `POST /research/run-batch` | `{"hypotheses": [...]}` (at most 6): runs them together under one Holm correction; duplicates return `duplicate_of` |
+| `POST /research/combine` | Merges the best real hypotheses and tests the result: `{"parents", "reason", "result", "beats_best_parent"}` |
 
 ## Files
 

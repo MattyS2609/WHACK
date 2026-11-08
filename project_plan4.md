@@ -50,16 +50,16 @@ Follows [`project_plan3.md`](project_plan3.md). Work happens on `main`, one mile
 
 ## Milestone 4: consistency across hypotheses
 
-- [ ] **4.1 No duplicate runs.** A submitted hypothesis whose baseline and challenger configuration matches one already in the report is not re-run. The existing result is returned, marked `duplicate_of`.
-- [ ] **4.2 Shared protocol.** A batch must use the same test seasons and metric. The report records the data snapshot each result used.
-- [ ] **4.3 Consistency checks.** `research.consistency.check(report)` confirms that:
+- [x] **4.1 No duplicate runs.** A submitted hypothesis whose baseline and challenger configuration matches one already in the report is not re-run. The existing result is returned, marked `duplicate_of`.
+- [x] **4.2 Shared protocol.** A batch must use the same test seasons and metric. The report records the data snapshot each result used.
+- [x] **4.3 Consistency checks.** `research.consistency.check(report)` confirms that:
   - every model result uses the standard test seasons;
   - no configuration appears twice;
   - each outcome agrees with its baseline and challenger walk-forward MAEs;
   - shared experiments have identical errors in every hypothesis that uses them.
 
   The results go in the report as `consistency`, and are shown in the UI and `latest.md`.
-- [ ] **4.4 Docs and end-to-end check.** README and INTEGRATION updates, then the full checks and the smoke demo.
+- [x] **4.4 Docs and end-to-end check.** README and INTEGRATION updates, then the full checks and the smoke demo.
 
 **Accept:**
 - Unit tests for each check.
@@ -91,3 +91,19 @@ The results are recorded below as each milestone completes.
   - It's tested against the best parent's own challenger, and joins the Holm correction like any other hypothesis.
 - **Real data:** a second assistant batch found one new real result: `assistant-xgboost-b0bcee`, where performance statistics alone beat the median heuristic by €1.69m (4/4 seasons). The other two were inconclusive.
 - `/research/combine` then reported, correctly, that no combination was worth testing: "H3, the most accurate parent, already uses every feature of H5, assistant-xgboost-a031e6, so combining them adds no new features." The UI shows that reason, or the combination's verdict when one is tested.
+
+**Milestone 4 (done).**
+- `pytest`: 263 passed. `next build` and `next lint` both clean. Smoke demo: all routes pass on real data.
+- **Duplicates.** On real data, resubmitting H3's configuration as `again-h3` returned H3's result (`duplicate_of: "H3"`), without running anything or writing to the report. A batch that tests one configuration twice is rejected.
+- **Data snapshot.** Every result now records `data_fingerprint`, and the report records it under `data`. API-triggered runs had been overwriting the report's data hash with null.
+- **Regenerated report.** Rebuilt with `python -m research.run` (14 seconds). All 16 results reproduce exactly, with identical verdicts and MAEs. The data hash is back (`f28dfb58…`).
+- **Consistency checks on the real report** (all six pass):
+  - standard test seasons (14 model hypotheses);
+  - no duplicate configurations;
+  - outcomes match errors;
+  - shared experiments agree (14 configurations);
+  - same data snapshot;
+  - single Holm correction (16 p-values).
+- The research page shows the consistency panel, and the batch list marks duplicates. The README, `research/README.md` and `recruitment/INTEGRATION.md` are updated.
+
+**Still to do:** clicking through the UI in a browser; a live Ollama run, since every check used the offline path.

@@ -14,6 +14,7 @@ from research import config
 from research.external import normalize_external_result
 from research.analysis import feature_importance
 from research.combine import propose_combination
+from research.consistency import config_key, data_fingerprint
 from research.data import file_sha256, load_research_data
 from research.experiments import TARGET, ExperimentRun, save_experiment
 from research.hypotheses import BUILTIN_HYPOTHESES, finalize, normalize_hypothesis, run_hypotheses
@@ -76,6 +77,7 @@ def _data_info(training_path, data) -> dict:
     path = Path(training_path) if training_path else None
     return {
         "source": path.name if path else "in-memory data",
+        "fingerprint": data_fingerprint(data),
         "sha256": file_sha256(path) if path and path.is_file() else None,
         "rows": int(len(tested)),
         "players": int(tested["player_id"].nunique()),
@@ -95,6 +97,7 @@ def run_research(training_path=config.TRAINING_PATH, players_path=config.PLAYERS
         training_path = None
     hypotheses = hypotheses if hypotheses is not None else BUILTIN_HYPOTHESES + submitted_hypotheses()
     raw_results, runs = run_hypotheses(hypotheses, data)
+    _stamp(raw_results, data)
     records = [experiment_record(run, data) for run in runs.values()]
     with _lock:
         external = external_results()
@@ -122,9 +125,10 @@ def run_batch(raw_hypotheses: list[dict], training_path=config.TRAINING_PATH,
               players_path=config.PLAYERS_PATH, data=None) -> list[dict]:
     """Run several submitted hypotheses together and re-judge the whole report once.
 
-    Every hypothesis is validated before anything runs; one invalid hypothesis
-    rejects the batch (ValueError naming it). Experiments shared within the batch
-    run once. All results join a single Holm correction with the rest of the report.
+    Every hypothesis is validated before anything runs; one invalid hypothesis, or
+    two with the same configuration, rejects the batch (ValueError naming it). A
+    configuration already in the report under another id is not rerun: its existing
+    result is returned with `duplicate_of`. Experiments shared within the batch run once. All results join a single Holm correction with the rest of the report.
     Returns the batch's judged results, in order.
     """
     if not raw_hypotheses:
@@ -143,18 +147,35 @@ def run_batch(raw_hypotheses: list[dict], training_path=config.TRAINING_PATH,
             raise ValueError(f"{hypothesis['id']} is a built-in or external result id; choose another id")
         if hypothesis["id"] in {h["id"] for h in hypotheses}:
             raise ValueError(f"{hypothesis['id']} appears more than once in the batch")
+        key = config_key(hypothesis["baseline"], hypothesis["challenger"])
+        twin = next((h for h in hypotheses if config_key(h["baseline"], h["challenger"]) == key), None)
+        if twin:
+            raise ValueError(f"{hypothesis['id']} has the same configuration as {twin['id']}")
         hypotheses.append(hypothesis)
+
+    # A configuration already in the report under another id is not rerun: one test per question.
+    existing = {config_key(r["baseline"], r["challenger"]): r for r in (load_report() or {}).get("results", [])
+                if isinstance(r.get("baseline"), dict) and isinstance(r.get("challenger"), dict)}
+    duplicates = {}
+    for hypothesis in hypotheses:
+        match = existing.get(config_key(hypothesis["baseline"], hypothesis["challenger"]))
+        if match and match["id"] != hypothesis["id"]:
+            duplicates[hypothesis["id"]] = {**match, "duplicate_of": match["id"], "requested_id": hypothesis["id"]}
+    to_run = [h for h in hypotheses if h["id"] not in duplicates]
+    if not to_run:
+        return [duplicates[h["id"]] for h in hypotheses]
     if data is None:
         data = load_research_data(training_path, players_path)
     else:
         training_path = None
-    raw_results, runs = run_hypotheses(hypotheses, data)
+    raw_results, runs = run_hypotheses(to_run, data)
+    _stamp(raw_results, data)
     records = [experiment_record(run, data) for run in runs.values()]
 
-    ids = {h["id"] for h in hypotheses}
+    ids = {h["id"] for h in to_run}
     with _lock:
         config.SUBMITTED_DIR.mkdir(parents=True, exist_ok=True)
-        for hypothesis in hypotheses:
+        for hypothesis in to_run:
             (config.SUBMITTED_DIR / f"{hypothesis['id']}.json").write_text(json.dumps(hypothesis, indent=2) + "\n")
         for record in records:
             save_experiment(record)
@@ -167,7 +188,14 @@ def run_batch(raw_hypotheses: list[dict], training_path=config.TRAINING_PATH,
         report = build_report(finalize(others + raw_results), experiments, _data_info(training_path, data))
         write_report(report)
     judged = {r["id"]: r for r in report["results"]}
-    return [judged[h["id"]] for h in hypotheses]
+    return [duplicates.get(h["id"]) or judged[h["id"]] for h in hypotheses]
+
+
+def _stamp(results: list[dict], data) -> None:
+    """Record which data snapshot each result was computed on (checked by research.consistency)."""
+    fingerprint = data_fingerprint(data)
+    for result in results:
+        result["data_fingerprint"] = fingerprint
 
 
 def run_combination(training_path=config.TRAINING_PATH, players_path=config.PLAYERS_PATH, data=None) -> dict:

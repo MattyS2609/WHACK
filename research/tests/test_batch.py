@@ -57,3 +57,32 @@ def test_one_invalid_hypothesis_rejects_the_whole_batch_before_anything_runs(out
     with pytest.raises(ValueError, match="A2"):
         run_batch([BATCH[0], bad], data=data)
     assert not config.SUBMITTED_DIR.exists()
+
+
+def test_a_configuration_already_in_the_report_is_not_rerun(outputs, data):
+    report = run_research(data=data)
+    h3 = next(r for r in report["results"] if r["id"] == "H3")
+    again = {"id": "D1", "question": "XGBoost vs Random Forest again?", "baseline": h3["baseline"],
+             "challenger": h3["challenger"]}
+
+    result = run_batch([again], data=data)[0]
+
+    assert result["duplicate_of"] == "H3" and result["requested_id"] == "D1"
+    assert "D1" not in {r["id"] for r in json.loads(config.REPORT_JSON.read_text())["results"]}
+
+
+def test_a_batch_cannot_test_one_configuration_twice(outputs, data):
+    twin = {**BATCH[0], "id": "A1-twin"}
+
+    with pytest.raises(ValueError, match="same configuration as A1"):
+        run_batch([BATCH[0], twin], data=data)
+
+
+def test_every_result_records_its_data_snapshot_and_the_report_is_consistent(outputs, data):
+    run_research(data=data)
+    run_batch(BATCH, data=data)
+
+    saved = json.loads(config.REPORT_JSON.read_text())
+    model_results = [r for r in saved["results"] if r.get("source") != "external"]
+    assert len({r["data_fingerprint"] for r in model_results}) == 1
+    assert saved["consistency"]["ok"], saved["consistency"]

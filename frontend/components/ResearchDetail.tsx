@@ -29,6 +29,8 @@ export type ResearchResult = {
   chance_baseline?: { mean_eur: number; p95_eur: number; note: string } | null;
   final_holdout?: { season: string; baseline_mae: number; challenger_mae: number; improvement_eur: number; note: string } | null;
   p_value_method?: string;
+  duplicate_of?: string;
+  requested_id?: string;
 };
 
 export type ResearchBestModel = {
@@ -38,6 +40,8 @@ export type ResearchBestModel = {
   feature_importance: { feature: string; mae_increase_eur: number }[];
 };
 
+export type ConsistencyCheck = { name: string; passed: boolean; detail: string };
+
 export type ErrorFinding = { dimension: string; group: string; kind: string; rows: number; value_eur: number; text: string };
 
 export type ResearchReport = {
@@ -45,6 +49,7 @@ export type ResearchReport = {
   best_model: ResearchBestModel | null;
   limitations: string[];
   error_findings?: ErrorFinding[];
+  consistency?: { ok: boolean; checks: ConsistencyCheck[] } | null;
 };
 
 export type ResearchDetailProps = {

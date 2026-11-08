@@ -68,11 +68,11 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 ### Main user flow
 
-1. **AI research:** see every hypothesis (H1–H5, R1, R2) with its real, lucky or inconclusive verdict. Expand one for per-season evidence, error breakdowns, feature importance and limitations, and read the best model's systematic errors.
+1. **AI research:** see every hypothesis (H1–H5, R1, R2 and the assistant's) with its real, lucky or inconclusive verdict. Expand one for per-season evidence, error breakdowns, feature importance and limitations. Also read the best model's systematic errors, and the consistency checks that confirm every hypothesis is comparable.
 2. **Player valuation:** search for a player (accents optional) to see their predicted value and the model behind it, their season-by-season trajectory, a 1–3 season forecast with confidence, and destinations for the next three windows.
-3. **Club recruitment:** choose a club and position to see squad needs and a ranked shortlist with market value and forecast growth.
+3. **Club recruitment:** choose a club from the six domestic leagues (Premier League, La Liga, Bundesliga, Ligue 1, Eredivisie, Primeira Liga) to see squad needs. Pick a position to get a ranked shortlist, drawn only from those leagues, with market value and forecast growth.
 4. **Custom analysis:** enter a player who isn't in the data to get a value estimate, forecast and destinations. Add a previous market value if known; without one, a labelled statistics-only model is used.
-5. **Assistant:** ask Ollama to creatively choose a baseline heuristic (median or previous valuation) and test a distinct challenger. XGBoost is the default challenger, with occasional Random Forest runs for diversity. This takes about a minute and adds the result to the report.
+5. **Assistant:** ask it to test new hypotheses. It proposes three distinct, untested hypotheses (Ollama, or an offline pool of research questions), tests them together, then tries to combine the best "real" hypotheses into a stronger one. It summarises every result. A batch takes a few seconds.
 
 ### Backend integration
 
@@ -138,7 +138,8 @@ Recruitment: GET /positions, GET /clubs, GET /clubs/{club}/needs, and POST
 /recommendations.
 
 Research: GET /research/hypotheses, GET /research/allowed, GET
-/research/experiments, GET /research/report, and POST /research/run.
+/research/experiments, GET /research/report, POST /research/run, POST
+/research/run-batch and POST /research/combine.
 
 Status: GET /status reports whether the assistant can reach Ollama.
 
