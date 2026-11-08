@@ -10,6 +10,12 @@ RESULT = {"id": "R1-forecast", "question": "Do forecasts beat value unchanged?",
           "explanation": "Real: forecasts beat the baseline by €319k per prediction.", "improvement_eur": 319234.5}
 
 
+@pytest.fixture(autouse=True)
+def nothing_tested_yet(monkeypatch):
+    """Keep proposals independent of whatever the real research report already contains."""
+    monkeypatch.setattr(assistant, "_tested_ids", lambda: set())
+
+
 @pytest.fixture
 def offline(monkeypatch):
     def unavailable(data, label, **kwargs):
