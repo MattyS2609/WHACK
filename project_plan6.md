@@ -42,8 +42,8 @@
 
 ### Objective 1.3: check it end to end
 
-- [ ] Start the API and the frontend. Call the API from the frontend's origin (CORS), run the search queries and load a profile on real data.
-- [ ] Record the results below.
+- [x] Start the API and the frontend. Call the API from the frontend's origin (CORS), run the search queries and load a profile on real data.
+- [x] Record the results below.
 
 ## Results
 
@@ -69,3 +69,15 @@ The results are recorded below as each objective completes.
 - The search waits 250 ms after typing stops. Each effect's cleanup marks older requests stale, so a slow response can no longer overwrite a newer search or a newly selected player.
 - A caption explains the list: "The 50 most valuable players at clubs in the six leagues", or "N players matching 'x', best name match first".
 - Added a Clear button, highlighting for the selected card (`aria-pressed`), an empty-results message and an `aria-live` status.
+
+**Objective 1.3 (done).** Ran the real API (`uvicorn`) and the built frontend (`next start`) on real data, and checked them over HTTP:
+- **The app's requests are accepted:** `/players` answers from both `http://localhost:3000` and `http://127.0.0.1:3000`, with the right `access-control-allow-origin` header. The frontend page returns 200.
+- **The bug reproduced:** sending "s", "sa", "sak" and "saka" at once, "saka" arrived first (0.07s) and "s" and "sa" last (0.37–0.39s). This is exactly what overwrote the results before; the new frontend only accepts the latest search's response.
+- **Searches over HTTP:**
+  - Empty: Lamine Yamal and Erling Haaland first.
+  - "salah": Mohamed Salah first.
+  - "kylian mbapp": Kylian Mbappé.
+  - "lautaro": Lautaro Martínez (IT1).
+  - "de bruyne": Kevin De Bruyne (IT1, Napoli).
+- **Bukayo Saka's profile:** Arsenal FC (GB1), predicted €110m (previous-valuation baseline), 8 seasons of statistics and 24 valuations. The forecast has high confidence (1 season ahead: €84.7m–€122m, median €101m). There are 130 destinations for window 1, led by Aston Villa.
+- **Not checked:** clicking through in a browser. No browser automation is available, so the typing behaviour was checked by build and lint, by reading the code, and by the HTTP timings above.
