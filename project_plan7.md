@@ -32,10 +32,10 @@ The backend audit on real data found no other faults:
 
 ## Objective 3: a tab you can trust (C4–C7)
 
-- [ ] Squad needs ignore stale responses.
-- [ ] Results are labelled with the brief they answer, and cleared when the club or position changes.
-- [ ] Each target shows its score breakdown, and strengths and weaknesses are labelled.
-- [ ] The budget is entered in € millions. Clicking a needed position fills it into the brief.
+- [x] Squad needs ignore stale responses.
+- [x] Results are labelled with the brief they answer, and cleared when the club or position changes.
+- [x] Each target shows its score breakdown, and strengths and weaknesses are labelled.
+- [x] The budget is entered in € millions. Clicking a needed position fills it into the brief.
 
 ## Objective 4: check it end to end
 
@@ -55,3 +55,11 @@ The results are recorded below as each objective completes.
 - The form calls `validateBrief` before sending. An empty or zero budget, or an age outside 15–45, now shows a readable message (for example "Enter a budget above €0m.") instead of "[object Object]". The form uses `noValidate`, so the app's message is shown rather than the browser silently blocking the submit.
 - `POST /recommendations` returns 404 "Unknown club 'Nowhere FC'; choose one from GET /clubs" for clubs outside the club list. Before, it returned a shortlist.
 - `pytest`: 274 passed. `npm test`: 4 passed. `next build` and `next lint` are clean.
+
+**Objective 3 (done).**
+- Squad needs ignore stale responses, and show "Loading squad needs…" while they load.
+- Each needed position is a button that fills the brief's position.
+- A shortlist is labelled, for example "10 targets for Centre-Forward for Arsenal FC · budget up to €60m · age 27 or under". It's cleared when the club or position changes.
+- Each target shows four score bars (performance, regular starter, value for money, age and potential), with strengths and weaknesses labelled "Strength" and "Watch".
+- The budget is entered in € millions.
+- `npm test`: 4 passed. `next build` and `next lint` are clean. The diff only touches `Recruitment`, its new `ScoreBars` helper and the recruitment imports.

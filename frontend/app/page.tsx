@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import ResearchDetail from "@/components/ResearchDetail";
-import { validateBrief } from "@/lib/recruitment";
+import { BREAKDOWN_LABELS, briefLabel, validateBrief } from "@/lib/recruitment";
 import {
   analyseCustomPlayer, combineHypotheses, fetchClubNeeds, fetchClubs, fetchDataMode, fetchDestinations,
   fetchForecast, fetchPositions, fetchRecommendations, fetchResearchReport, formatMoney, getPlayer,
@@ -155,28 +155,69 @@ function Valuation({ player, setPlayer }: { player: Player | null; setPlayer: (p
   </section>;
 }
 
+type ClubNeeds = { needs: string[]; positions: { position: string; players: number; need_level: string; reasons: string[] }[] };
+
+function ScoreBars({ breakdown }: { breakdown: Recommendation["breakdown"] }) {
+  const parts = (Object.keys(BREAKDOWN_LABELS) as (keyof typeof BREAKDOWN_LABELS)[]).filter((key) => typeof breakdown[key] === "number");
+  if (!parts.length) return null;
+  return <dl className="mt-4 space-y-1.5 text-xs">{parts.map((key) => <div key={key} className="grid grid-cols-[120px_1fr_32px] items-center gap-2">
+    <dt className="text-muted">{BREAKDOWN_LABELS[key]}</dt>
+    <dd className="h-2 overflow-hidden rounded-full bg-paper" aria-hidden="true"><div className="h-full rounded-full bg-forest" style={{ width: `${breakdown[key]}%` }} /></dd>
+    <dd className="text-right font-bold">{breakdown[key]}</dd>
+  </div>)}</dl>;
+}
+
 function Recruitment() {
   const positions = usePositions();
-  const [clubs, setClubs] = useState<string[]>([]); const [results, setResults] = useState<Recommendation[]>([]); const [needs, setNeeds] = useState<any>(null); const [error, setError] = useState(""); const [loading, setLoading] = useState(false); const [ran, setRan] = useState(false);
+  const [clubs, setClubs] = useState<string[]>([]); const [needs, setNeeds] = useState<ClubNeeds | null>(null);
+  const [results, setResults] = useState<Recommendation[]>([]); const [shortlistFor, setShortlistFor] = useState<Brief | null>(null);
+  const [error, setError] = useState(""); const [loading, setLoading] = useState(false);
   const [brief, setBrief] = useState<Brief>({ club: "", position: "Central Midfield", budgetMillions: 35, maxAge: 25 });
-  useEffect(() => { fetchClubs().then((items) => { setClubs(items); if (items[0]) setBrief((old) => ({ ...old, club: items[0] })); }).catch((e) => setError(errorText(e))); }, []);
-  useEffect(() => { if (brief.club) fetchClubNeeds(brief.club).then(setNeeds).catch((e) => setError(errorText(e))); }, [brief.club]);
+  useEffect(() => { fetchClubs().then((items) => { setClubs(items); if (items[0]) setBrief((old) => ({ ...old, club: old.club || items[0] })); }).catch((e) => setError(errorText(e))); }, []);
+  // Ignore needs that arrive after the club has changed again (the cleanup marks them stale).
+  useEffect(() => {
+    if (!brief.club) return;
+    let stale = false; setNeeds(null);
+    fetchClubNeeds(brief.club).then((next) => { if (!stale) setNeeds(next); }).catch((e) => { if (!stale) setError(errorText(e)); });
+    return () => { stale = true; };
+  }, [brief.club]);
+  // A shortlist answers one club and position; clear it when either changes.
+  useEffect(() => { setResults([]); setShortlistFor(null); }, [brief.club, brief.position]);
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     const problem = validateBrief(brief, positions);
     if (problem) { setError(problem); return; }
-    setLoading(true); setError("");
-    try { setResults(await fetchRecommendations(brief)); setRan(true); } catch (e) { setError(errorText(e)); } finally { setLoading(false); }
+    const asked = { ...brief }; setLoading(true); setError("");
+    try { setResults(await fetchRecommendations(asked)); setShortlistFor(asked); } catch (e) { setError(errorText(e)); } finally { setLoading(false); }
   }
+  const neededPositions = needs?.positions.filter((item) => item.need_level !== "none") ?? [];
   return <section><p className="eyebrow">Club recruitment</p><h1>Turn a squad need into a shortlist.</h1>{error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-    <form onSubmit={submit} noValidate className={`${card} mt-6 grid gap-4 md:grid-cols-4`}><label>Club<select value={brief.club} onChange={(e) => setBrief({ ...brief, club: e.target.value })}>{clubs.map((club) => <option key={club}>{club}</option>)}</select></label><label>Position<PositionSelect value={brief.position} positions={positions} onChange={(position) => setBrief({ ...brief, position })} /></label><label>Budget (€m)<input type="number" min={0.1} step={0.1} required value={brief.budgetMillions} onChange={(e) => setBrief({ ...brief, budgetMillions: e.target.valueAsNumber })} /></label><label>Max age<input type="number" min={15} max={45} required value={brief.maxAge} onChange={(e) => setBrief({ ...brief, maxAge: e.target.valueAsNumber })} /></label><button className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-4" disabled={loading || !brief.club}>{loading ? "Ranking…" : "Rank targets"}</button></form>
-    {needs && <div className={`${card} mt-6`}><h2>Squad needs</h2><p className="mt-2">{needs.needs?.join(", ") || "No urgent needs."}</p>{needs.positions?.filter((item: any) => item.need_level !== "none").map((item: any) => <p key={item.position} className="mt-2 text-sm"><strong>{item.position}</strong>: {item.reasons.join(" ")}</p>)}</div>}
-    <div className="mt-6 grid gap-4 md:grid-cols-2">{results.map((item) => <div key={item.id} className={card}>
-      <div className="flex items-start justify-between gap-3"><div><p className="font-bold">{item.name}</p><p className="text-sm text-muted">{item.position} · {item.club} · age {item.age ?? "unknown"}</p></div><span className="rounded-full bg-mint px-2 py-1 text-xs font-bold text-forest">{item.score}/100</span></div>
+    <form onSubmit={submit} noValidate className={`${card} mt-6 grid gap-4 md:grid-cols-4`}>
+      <label>Club<select value={brief.club} onChange={(e) => setBrief({ ...brief, club: e.target.value })} disabled={!clubs.length}>{clubs.length ? clubs.map((club) => <option key={club}>{club}</option>) : <option>Loading clubs…</option>}</select></label>
+      <label>Position<PositionSelect value={brief.position} positions={positions} onChange={(position) => setBrief({ ...brief, position })} /></label>
+      <label>Budget (€m)<input type="number" min={0.1} step={0.1} required value={Number.isFinite(brief.budgetMillions) ? brief.budgetMillions : ""} onChange={(e) => setBrief({ ...brief, budgetMillions: e.target.valueAsNumber })} /></label>
+      <label>Max age<input type="number" min={15} max={45} required value={Number.isFinite(brief.maxAge) ? brief.maxAge : ""} onChange={(e) => setBrief({ ...brief, maxAge: e.target.valueAsNumber })} /></label>
+      <button className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-4" disabled={loading || !brief.club}>{loading ? "Ranking…" : "Rank targets"}</button>
+    </form>
+    <div className={`${card} mt-6`}><h2>Squad needs{brief.club ? `: ${brief.club}` : ""}</h2>
+      {!needs ? <p className="mt-2 text-muted">{brief.club ? "Loading squad needs…" : "Choose a club."}</p>
+        : !neededPositions.length ? <p className="mt-2">No urgent needs.</p>
+        : <ul className="mt-3 space-y-2 text-sm">{neededPositions.map((item) => <li key={item.position}>
+            <button type="button" onClick={() => setBrief({ ...brief, position: item.position })} className={`mr-2 rounded-lg px-2 py-1 text-xs font-bold ${brief.position === item.position ? "bg-forest text-white" : "bg-paper text-forest hover:bg-mint"}`} aria-pressed={brief.position === item.position}>{item.position}</button>
+            <span className={item.need_level === "high" ? "font-bold" : ""}>{item.need_level} need</span><span className="text-muted">: {item.reasons.join(" ")}</span>
+          </li>)}<li className="text-xs text-muted">Click a position to use it in the brief.</li></ul>}
+    </div>
+    {shortlistFor && <p className="mt-6 text-sm text-muted" aria-live="polite">{results.length} {results.length === 1 ? "target" : "targets"} for {briefLabel(shortlistFor)}. Scores are percentiles against every player in that position at clubs in the six leagues.</p>}
+    <div className="mt-3 grid gap-4 md:grid-cols-2">{results.map((item) => <article key={item.id} className={card}>
+      <div className="flex items-start justify-between gap-3"><div><p className="font-bold">{item.name}</p><p className="text-sm text-muted">{item.position} · {item.club} · age {item.age ?? "unknown"}</p></div><span className="rounded-full bg-mint px-2 py-1 text-xs font-bold text-forest" title="Suitability score out of 100">{item.score}/100</span></div>
       <div className="mt-4 grid grid-cols-3 gap-3 text-sm"><Metric label="Predicted value" value={<Money value={item.predictedValue} />} /><Metric label="Market value" value={<Money value={item.marketValue} />} /><Metric label="Forecast, 1 season" value={item.forecastGrowth === null ? "—" : `${item.forecastGrowth > 0 ? "+" : ""}${item.forecastGrowth}%`} /></div>
+      <ScoreBars breakdown={item.breakdown} />
       <p className="mt-3 text-xs text-muted">{show(item.stats.minutes_played)} minutes · {show(item.stats.goals)} goals · {show(item.stats.assists)} assists</p>
-      {item.strengths.concat(item.weaknesses).map((reason) => <p key={reason} className="mt-2 text-sm text-muted">{reason}</p>)}
-    </div>)}{!loading && !results.length && <p className="text-muted">{ran ? "No players match this brief. Try a higher budget or age limit." : "Run a brief to see ranked targets and their reasons."}</p>}</div></section>;
+      {item.strengths.map((reason) => <p key={reason} className="mt-2 text-sm"><span className="font-bold text-forest">Strength: </span><span className="text-muted">{reason}</span></p>)}
+      {item.weaknesses.map((reason) => <p key={reason} className="mt-2 text-sm"><span className="font-bold text-[#815b00]">Watch: </span><span className="text-muted">{reason}</span></p>)}
+    </article>)}</div>
+    {!loading && !results.length && <p className="mt-3 text-muted">{shortlistFor ? "No players match this brief. Try a higher budget or age limit." : "Choose a position and budget, then rank targets."}</p>}
+  </section>;
 }
 
 function Custom() {
