@@ -3,6 +3,7 @@
 import json
 from datetime import datetime, timezone
 
+from data.contracts import DOMESTIC_LEAGUES
 from research import config
 from research.consistency import check as consistency_check
 from research.findings import error_findings
@@ -15,7 +16,9 @@ PRIMARY_QUESTION = ("How accurately can historical player performance and market
 LIMITATIONS = [
     "The target is the next recorded Transfermarkt valuation within 365 days of a season's cutoff: "
     "a crowd-sourced estimate, not a transfer fee.",
-    "Leagues are those produced by the data pipeline (GB1, ES1, L1, FR1, NL1, PO1); Serie A is not included.",
+    "Domestic leagues: " + ", ".join(f"{name} ({code})" for code, name in DOMESTIC_LEAGUES.items())
+    + ". Continental and international games are kept for context only; players without a domestic league "
+    "that season are grouped as 'unknown'.",
     "Position is the player's listed profile position, used to group errors and split H4's models; "
     "it may differ from the role they played in older seasons.",
     "Repeated observations of one player are correlated, so confidence intervals and the permutation test "

@@ -13,13 +13,13 @@
     "baseline_label": "the unchanged-value baseline",
     "challenger_label": "similar-player forecasts",
     "metric": "mae",
-    "baseline_mae": 3981232.1244708844,
-    "challenger_mae": 3661998.055142432,
+    "baseline_mae": 4166852.4824253074,
+    "challenger_mae": 3824736.3796133567,
     "submitted_by": "recruitment",
-    "improvement_eur": 319234.0693284521,
+    "improvement_eur": 342116.1028119508,
     "ci_95": [
-      279348.5291210098,
-      359992.931700483
+      303619.1446804198,
+      381373.9739642301
     ],
     "p_value": 0.0004997501249375312,
     "p_adjusted": 0.0004997501249375312,
@@ -29,24 +29,24 @@
     "seasons_needed": 3,
     "per_season": {
       "2020/21": {
-        "improvement_eur": 224739.01696389736,
-        "rows": 2299
+        "improvement_eur": 256751.27986348124,
+        "rows": 2344
       },
       "2021/22": {
-        "improvement_eur": 357334.71074380167,
-        "rows": 2178
+        "improvement_eur": 394744.38078448654,
+        "rows": 2269
       },
       "2022/23": {
-        "improvement_eur": 303813.7576041179,
-        "rows": 2137
+        "improvement_eur": 313714.3493761141,
+        "rows": 2244
       },
       "2023/24": {
-        "improvement_eur": 397849.0832157969,
-        "rows": 2127
+        "improvement_eur": 406386.29283489095,
+        "rows": 2247
       }
     },
-    "rows": 8741,
-    "players": 3819,
+    "rows": 9104,
+    "players": 3754,
     "as_of_seasons": [
       "2020/21",
       "2021/22",
@@ -57,7 +57,7 @@
     "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
     "verdict": "real",
     "outcome": "challenger_better",
-    "explanation": "Real: similar-player forecasts beat the unchanged-value baseline by \u20ac319k per prediction on average (95% CI \u20ac279k to \u20ac360k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.000 across 1 hypotheses)."
+    "explanation": "Real: similar-player forecasts beat the unchanged-value baseline by \u20ac342k per prediction on average (95% CI \u20ac304k to \u20ac381k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.000 across 1 hypotheses)."
   },
   {
     "id": "R2-recommendations",
@@ -77,37 +77,37 @@
     "challenger_label": "recommended players",
     "metric": "mean_value_change_eur",
     "submitted_by": "recruitment",
-    "improvement_eur": 635962.9712977766,
+    "improvement_eur": 177992.35409153564,
     "ci_95": [
-      -907411.0732165399,
-      2279926.7471629134
+      -1393426.622638266,
+      1802781.0092881327
     ],
-    "p_value": 0.2158920539730135,
-    "p_adjusted": 0.2158920539730135,
-    "seasons_won": "3/4",
-    "seasons_won_count": 3,
+    "p_value": 0.42628685657171417,
+    "p_adjusted": 0.42628685657171417,
+    "seasons_won": "2/4",
+    "seasons_won_count": 2,
     "test_seasons_count": 4,
     "seasons_needed": 3,
     "per_season": {
       "2020/21": {
-        "improvement_eur": -48893.450970136306,
-        "rows": 63
+        "improvement_eur": -59581.63900242679,
+        "rows": 64
       },
       "2021/22": {
-        "improvement_eur": 871946.6525555266,
-        "rows": 63
+        "improvement_eur": -500603.512387597,
+        "rows": 64
       },
       "2022/23": {
-        "improvement_eur": 142902.00488374016,
-        "rows": 60
+        "improvement_eur": 711856.1565863993,
+        "rows": 61
       },
       "2023/24": {
-        "improvement_eur": 1569231.3691765252,
+        "improvement_eur": 598462.9840994604,
         "rows": 62
       }
     },
-    "rows": 248,
-    "players": 184,
+    "rows": 251,
+    "players": 189,
     "as_of_seasons": [
       "2020/21",
       "2021/22",
@@ -118,6 +118,6 @@
     "note": "Verdict uses this test alone; the research report re-judges it with the Holm correction.",
     "verdict": "lucky",
     "outcome": "no_clear_difference",
-    "explanation": "Lucky: recommended players looked better than same-position price peers by \u20ac636k on average, but the 95% CI -\u20ac907k to \u20ac2.28m includes zero or less; after correcting for 1 hypotheses it is not significant (adjusted p = 0.216)."
+    "explanation": "Lucky: recommended players looked better than same-position price peers by \u20ac178k on average, but the 95% CI -\u20ac1.39m to \u20ac1.80m includes zero or less; it won only 2/4 test seasons (needs 3); after correcting for 1 hypotheses it is not significant (adjusted p = 0.426)."
   }
 ]

@@ -13,13 +13,13 @@
 
 ## Objective 2: rebuild everything on the new leagues
 
-- [ ] Run, in order:
+- [x] Run, in order:
   1. `python -m data.data_pipeline` (from the existing download)
   2. `python -m valuation.prepare_data`
   3. `python -m valuation.train_model`
   4. `python -m research.run`
   5. `python -m recruitment.backtest`
-- [ ] Verify that `pipeline_report.json` lists IT1 and not PO1, that player-seasons and clubs include Serie A, and that no PO1 rows remain in the domestic league columns.
+- [x] Verify that `pipeline_report.json` lists IT1 and not PO1, that player-seasons and clubs include Serie A, and that no PO1 rows remain in the domestic league columns.
 
 ## Objective 3: every document matches
 
@@ -37,3 +37,19 @@
 The results are recorded below as each objective completes.
 
 **Objective 1 (done).** `data/contracts.py` now defines `DOMESTIC_LEAGUES` and `CONTEXT_COMPETITIONS`. The pipeline's `ALLOWED_COMPETITIONS`, `valuation.features.DOMESTIC_COMPETITIONS` and `recruitment.config.LEAGUES` all derive from them. `data/tests/test_leagues.py` checks that IT1 is included, PO1 is excluded and all three agree. `pytest`: 266 passed.
+
+**Objective 2 (done).**
+- **Pipeline:** 42,062 player-seasons (9.7 seconds from the existing download). `pipeline_report.json` allows GB1, ES1, IT1, L1, FR1 and NL1, plus CL, EL, USC, FIWC and EURO.
+- **Domestic leagues in the training rows:** IT1 5,438, GB1 5,410, ES1 5,360, FR1 4,913, L1 4,556, NL1 4,060. There's no PO1.
+- **Training bug found and fixed.** `python -m valuation.train_model` with no arguments reads `valuation_training.csv`, which has no previous valuations. Coverage was 0%, so XGBoost "won". Retrained with `--data data/processed/valuation_training_enriched.csv`, as the shipped model always was: coverage is now about 100%, and the previous-valuation baseline is selected (validation MAE €1.63m). The README command is corrected in Objective 3.
+- **Research on the new leagues** (10,305 test predictions): the verdicts follow the same pattern as before.
+  - H1 is real (the previous valuation is €5.15m more accurate than statistics alone).
+  - H3 is real (XGBoost beats Random Forest by €72k).
+  - H5 is real (age adds €99k).
+  - H2 and H4 are not supported.
+  - R1 is real (forecasts €342k more accurate).
+  - R2 is lucky (€178k better on average, but the interval crosses zero, and it won 2/4 seasons).
+- All six consistency checks pass. The best model's error breakdown now includes IT1.
+- The report's limitations are now generated from `DOMESTIC_LEAGUES`; they had said "PO1 … Serie A is not included". Removed one experiment file from the old data that no result uses.
+- **Note:** 899 player-seasons still carry a PO1 club league. These are players at Portuguese clubs who appear only through Champions League or Europa League games, which the pipeline keeps for context (as it already did for Belgian and other clubs). They're excluded from recruitment, and they have no domestic league in training.
+- `pytest`: 267 passed.

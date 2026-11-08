@@ -4,33 +4,33 @@
   "metric": "mae",
   "baseline_label": "the unchanged-value baseline",
   "challenger_label": "similar-player forecasts",
-  "improvement_eur": 319234.0693284521,
+  "improvement_eur": 342116.1028119508,
   "ci_95": [
-    279348.5291210098,
-    359992.931700483
+    303619.1446804198,
+    381373.9739642301
   ],
   "p_value": 0.0004997501249375312,
   "p_value_method": "One-sided paired permutation grouped by player, 2000 draws, seed 42",
   "per_season": [
     {
       "season": "2020/21",
-      "improvement_eur": 224739.01696389736,
-      "observations": 2299
+      "improvement_eur": 256751.27986348124,
+      "observations": 2344
     },
     {
       "season": "2021/22",
-      "improvement_eur": 357334.71074380167,
-      "observations": 2178
+      "improvement_eur": 394744.38078448654,
+      "observations": 2269
     },
     {
       "season": "2022/23",
-      "improvement_eur": 303813.7576041179,
-      "observations": 2137
+      "improvement_eur": 313714.3493761141,
+      "observations": 2244
     },
     {
       "season": "2023/24",
-      "improvement_eur": 397849.0832157969,
-      "observations": 2127
+      "improvement_eur": 406386.29283489095,
+      "observations": 2247
     }
   ]
 }

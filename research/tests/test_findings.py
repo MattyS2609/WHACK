@@ -51,3 +51,12 @@ def test_unknown_groups_are_not_reported():
                                       "unknown": _group(900, 5_000_000, 3_000_000)}}}
 
     assert error_findings(best) == []
+
+
+def test_report_limitations_name_the_projects_leagues():
+    from data.contracts import DOMESTIC_LEAGUES
+    from research.report import LIMITATIONS
+
+    text = " ".join(LIMITATIONS)
+    assert all(name in text for name in DOMESTIC_LEAGUES.values())
+    assert "PO1" not in text and "Serie A is not included" not in text
