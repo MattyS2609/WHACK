@@ -163,7 +163,10 @@ def _takeaway(result: dict) -> str:
         features = challenger.get("features") or []
         extras = [f.replace("_", " ") for f in features if f not in PREVIOUS_VALUE_FEATURES]
         if extras and len(extras) < len(features):
-            listed = extras[0] if len(extras) == 1 else ", ".join(extras[:-1]) + " and " + extras[-1]
+            if len(extras) > 3:
+                listed = f"the other {len(extras)} features"
+            else:
+                listed = extras[0] if len(extras) == 1 else ", ".join(extras[:-1]) + " and " + extras[-1]
             return f"adding {listed} to the previous valuation made predictions worse; keep the previous valuation"
     return f"keep {result['baseline_label']}; {result['challenger_label']} made predictions worse"
 

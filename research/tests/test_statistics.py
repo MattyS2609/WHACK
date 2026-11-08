@@ -150,3 +150,13 @@ def test_finalize_adjusts_reverse_p_values_with_holm():
 
     assert [r["p_adjusted_reverse"] for r in judged[:2]] == pytest.approx([0.02, 0.02])  # Holm over 2
     assert judged[2]["p_adjusted_reverse"] is None
+
+
+def test_a_long_feature_list_is_summarised_in_the_takeaway():
+    many = ["previous_market_value_in_eur", "goals", "assists", "minutes_played", "age_at_season_start"]
+    configs = {"baseline": {"model": "previous_value", "features": []},
+               "challenger": {"model": "xgboost", "features": many}}
+
+    judged = judge(clearly_worse(**configs), hypotheses_tested=5)
+
+    assert "Takeaway: adding the other 4 features to the previous valuation made predictions worse" in judged["explanation"]
