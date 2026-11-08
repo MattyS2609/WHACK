@@ -59,7 +59,8 @@ def test_a_feature_with_no_real_signal_is_not_judged_real():
 def test_a_worse_challenger_is_reported_as_a_loss(data):
     result = run_one(data, {"model": "previous_value"}, {"model": "median"})
 
-    assert result["verdict"] == "inconclusive"
+    assert result["verdict"] == "rejected"
+    assert result["p_value_reverse"] < 0.05
     assert result["outcome"] == "baseline_better"
     assert result["improvement_eur"] < 0
 

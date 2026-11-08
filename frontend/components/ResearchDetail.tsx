@@ -22,7 +22,7 @@ export type ResearchResult = {
   test_seasons_count?: number;
   p_value?: number;
   p_adjusted: number;
-  verdict: "real" | "lucky" | "inconclusive";
+  verdict: "real" | "lucky" | "rejected" | "inconclusive";
   outcome?: "challenger_better" | "baseline_better" | "no_clear_difference";
   explanation: string;
   per_season?: ResearchSeason[];

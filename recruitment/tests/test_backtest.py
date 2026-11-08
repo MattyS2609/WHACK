@@ -61,7 +61,7 @@ def test_backtests_produce_results_the_research_engine_can_judge():
     for result in (forecast, recommendations):
         assert RESEARCH_FIELDS <= set(result)
     judged = finalize([forecast, recommendations])
-    assert {r["verdict"] for r in judged} <= {"real", "lucky", "inconclusive"}
+    assert {r["verdict"] for r in judged} <= {"real", "lucky", "rejected", "inconclusive"}
 
 
 def test_backtest_without_observations_is_inconclusive():

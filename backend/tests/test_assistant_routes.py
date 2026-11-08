@@ -80,7 +80,7 @@ def test_batch_summary_template_lists_every_result(offline):
     text = offline.post("/assistant/summary", json={"data": {"results": [RESULT, second]}}).json()["text"]
 
     assert "R1-forecast" in text and "A2" in text and second["explanation"] in text
-    assert "1 real, 1 lucky, 0 inconclusive" in text
+    assert "1 real, 1 lucky, 0 rejected, 0 inconclusive" in text
 
 
 def _model_reply(*items):

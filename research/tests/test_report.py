@@ -30,7 +30,7 @@ def test_full_run_writes_report_experiments_and_markdown(outputs, data):
     saved = json.loads(config.REPORT_JSON.read_text())
     assert [r["id"] for r in saved["results"]] == ["H1", "H2", "H3", "H4", "H5"]
     assert sum(saved["summary"].values()) == 5
-    assert all(r["verdict"] in {"real", "lucky", "inconclusive"} for r in saved["results"])
+    assert all(r["verdict"] in {"real", "lucky", "rejected", "inconclusive"} for r in saved["results"])
     assert len(list(config.EXPERIMENTS_DIR.glob("exp-*.json"))) == 6  # H1-H5 share experiments
     assert report["best_model"]["breakdowns"]["position"]
     assert report["best_model"]["feature_importance"]

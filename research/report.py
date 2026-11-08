@@ -55,11 +55,12 @@ def build_report(results: list[dict], experiments: list[dict], data_info: dict) 
                 "real": "Holm-adjusted p < 0.05, the 95% interval excludes zero, and the challenger wins "
                         "at least two thirds of test seasons.",
                 "lucky": "Looks better (better average or raw p < 0.05) but fails any check above.",
-                "inconclusive": "No meaningful advantage for the challenger; see `outcome` for whether "
-                                "the baseline was clearly better.",
+                "rejected": "The same checks in reverse: Holm-adjusted reverse p < 0.05, the 95% interval is "
+                            "entirely below zero, and the baseline wins at least two thirds of test seasons.",
+                "inconclusive": "Neither side is reliably better.",
             },
         },
-        "summary": {v: sum(r["verdict"] == v for r in results) for v in ("real", "lucky", "inconclusive")},
+        "summary": {v: sum(r["verdict"] == v for r in results) for v in ("real", "lucky", "rejected", "inconclusive")},
         "results": results,
         "experiments": [{k: e[k] for k in ("id", "label", "config", "walk_forward", "final_holdout")}
                         for e in experiments],

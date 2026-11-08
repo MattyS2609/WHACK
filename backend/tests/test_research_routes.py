@@ -63,7 +63,7 @@ def test_assistant_style_hypothesis_runs_and_joins_the_report(client):
     response = client.post("/research/run", json=hypothesis)
 
     assert response.status_code == 200
-    assert response.json()["verdict"] in {"real", "lucky", "inconclusive"}
+    assert response.json()["verdict"] in {"real", "lucky", "rejected", "inconclusive"}
     assert "assistant-1" in [r["id"] for r in client.get("/research/report").json()["results"]]
     assert "assistant-1" in [h["id"] for h in client.get("/research/hypotheses").json()]
 

@@ -96,7 +96,11 @@ def judge(result: dict, hypotheses_tested: int) -> dict:
 
     Real: adjusted p < alpha, the 95% interval excludes zero, and the challenger
     wins at least two thirds of test seasons. Lucky: looks better (better average
-    or raw p < alpha) but fails a check. Inconclusive: otherwise.
+    or raw p < alpha) but fails a check. Rejected: the same three checks in the
+    other direction (Holm-adjusted reverse p < alpha, the interval is entirely below
+    zero, and the baseline wins at least two thirds of seasons), so the baseline is
+    genuinely better. Inconclusive: otherwise. Results without a reverse p-value
+    (external results) can never be rejected.
     """
     low, high = result["ci_95"]
     wins, seasons = result["seasons_won_count"], result["test_seasons_count"]
@@ -107,7 +111,12 @@ def judge(result: dict, hypotheses_tested: int) -> dict:
         "consistent": wins >= needed,
     }
     looks_better = result["improvement_eur"] > 0 or result["p_value"] < config.ALPHA
-    verdict = "real" if all(checks.values()) else "lucky" if looks_better else "inconclusive"
+    reverse_p = result.get("p_adjusted_reverse")
+    baseline_wins = seasons - wins
+    rejected = (isinstance(reverse_p, (int, float)) and reverse_p < config.ALPHA
+                and high < 0 and baseline_wins >= needed)
+    verdict = ("real" if all(checks.values()) else "lucky" if looks_better
+               else "rejected" if rejected else "inconclusive")
     outcome = "challenger_better" if low > 0 else "baseline_better" if high < 0 else "no_clear_difference"
 
     interval = f"95% CI {money(low)} to {money(high)}"
@@ -127,6 +136,12 @@ def judge(result: dict, hypotheses_tested: int) -> dict:
                           f"(adjusted p = {result['p_adjusted']:.3f})")
         text = (f"Lucky: {better} looked better than {worse} by {money(result['improvement_eur'])} on average, "
                 f"but {'; '.join(failed)}.")
+    elif verdict == "rejected":
+        family = result.get("reverse_hypotheses_tested", hypotheses_tested)
+        text = (f"Rejected: {worse} was more accurate than {better} by {money(-result['improvement_eur'])} "
+                f"per prediction on average ({interval}), better in {baseline_wins}/{seasons} test seasons, and "
+                f"the gap is unlikely to be chance (adjusted p = {reverse_p:.3f} across {family} hypotheses). "
+                f"Takeaway: {_takeaway(result)}.")
     elif outcome == "baseline_better":
         text = (f"Not supported: {worse} was more accurate than {better} by {money(-result['improvement_eur'])} "
                 f"per prediction ({interval}); {better} won {wins}/{seasons} test seasons.")
@@ -136,6 +151,21 @@ def judge(result: dict, hypotheses_tested: int) -> dict:
     if result.get("metric") == "mean_value_change_eur":
         text = text.replace("per prediction", "per observation").replace("was more accurate than", "gained more value than")
     return {**result, "verdict": verdict, "outcome": outcome, "explanation": text}
+
+
+PREVIOUS_VALUE_FEATURES = {"previous_market_value_in_eur", "previous_value"}
+
+
+def _takeaway(result: dict) -> str:
+    """What a rejected hypothesis tells the user to do, in plain words."""
+    baseline, challenger = result.get("baseline"), result.get("challenger")
+    if isinstance(baseline, dict) and isinstance(challenger, dict) and baseline.get("model") == "previous_value":
+        features = challenger.get("features") or []
+        extras = [f.replace("_", " ") for f in features if f not in PREVIOUS_VALUE_FEATURES]
+        if extras and len(extras) < len(features):
+            listed = extras[0] if len(extras) == 1 else ", ".join(extras[:-1]) + " and " + extras[-1]
+            return f"adding {listed} to the previous valuation made predictions worse; keep the previous valuation"
+    return f"keep {result['baseline_label']}; {result['challenger_label']} made predictions worse"
 
 
 def money(eur: float) -> str:

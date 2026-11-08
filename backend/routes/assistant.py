@@ -87,17 +87,17 @@ def _template(data: dict[str, Any], label: str) -> str:
     """Offline text that restates only supplied numbers; opinions are generic and number-free."""
     if isinstance(data.get("results"), list) and data["results"]:
         results = [r for r in data["results"] if isinstance(r, dict)]
-        counts = {v: sum(r.get("verdict") == v for r in results) for v in ("real", "lucky", "inconclusive")}
+        counts = {v: sum(r.get("verdict") == v for r in results) for v in ("real", "lucky", "rejected", "inconclusive")}
         measured = [f"{len(results)} hypotheses tested: {counts['real']} real, {counts['lucky']} lucky, "
-                    f"{counts['inconclusive']} inconclusive."]
+                    f"{counts['rejected']} rejected, {counts['inconclusive']} inconclusive."]
         measured += [f"{r.get('id', '?')} ({r.get('verdict', '?')}): {r.get('explanation', '')}" for r in results]
         opinion = ("Act on the real results; treat lucky or inconclusive ones as ideas that need more "
                    "seasons of evidence.")
     elif "verdict" in data and "explanation" in data:
         measured = [f"{data.get('id', 'Result')}: {data.get('question', '')}".strip(),
                     f"Verdict: {data['verdict']}.", str(data["explanation"])]
-        opinion = ("Treat a 'real' verdict as evidence worth acting on, and a 'lucky' or 'inconclusive' "
-                   "one as a reason to gather more seasons before relying on it.")
+        opinion = ("Treat 'real' and 'rejected' verdicts as evidence worth acting on, and 'lucky' or "
+                   "'inconclusive' ones as a reason to gather more seasons before relying on them.")
     elif isinstance(data.get("player"), dict):
         player, stats = data["player"], data["player"].get("stats") or {}
         value = player.get("predictedValue", player.get("predicted_value"))

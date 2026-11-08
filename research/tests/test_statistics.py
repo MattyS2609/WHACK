@@ -104,3 +104,49 @@ def test_no_difference_is_inconclusive():
                                seasons_won_count=0), hypotheses_tested=5)
     assert judged["verdict"] == "inconclusive"
     assert judged["outcome"] == "no_clear_difference"
+
+
+def clearly_worse(**overrides):
+    return base_result(**{"improvement_eur": -400_000.0, "ci_95": [-600_000.0, -200_000.0], "p_value": 0.99,
+                          "p_adjusted": 1.0, "seasons_won_count": 0, "p_value_reverse": 0.001,
+                          "p_adjusted_reverse": 0.004, **overrides})
+
+
+def test_a_clearly_worse_challenger_that_passes_the_reverse_checks_is_rejected():
+    judged = judge(clearly_worse(), hypotheses_tested=5)
+
+    assert judged["verdict"] == "rejected"
+    assert judged["outcome"] == "baseline_better"
+    assert judged["explanation"].startswith("Rejected:")
+    assert "€400k" in judged["explanation"] and "4/4" in judged["explanation"]
+    assert "Takeaway: keep the baseline" in judged["explanation"]
+
+
+@pytest.mark.parametrize("failure", [
+    {"p_adjusted_reverse": 0.2},                              # not significant after correction
+    {"seasons_won_count": 2},                                 # baseline better in only 2/4 seasons
+    {"ci_95": [-600_000.0, 50_000.0]},                        # interval reaches zero
+    {"p_value_reverse": None, "p_adjusted_reverse": None},    # no reverse test (external results)
+])
+def test_rejected_needs_every_reverse_check(failure):
+    assert judge(clearly_worse(**failure), hypotheses_tested=5)["verdict"] == "inconclusive"
+
+
+def test_rejected_takeaway_names_the_features_that_did_not_help():
+    configs = {"baseline": {"model": "previous_value", "features": []},
+               "challenger": {"model": "xgboost", "features": ["previous_market_value_in_eur", "minutes_change"]},
+               "baseline_label": "the previous-valuation baseline", "challenger_label": "XGBoost (2 features)"}
+
+    judged = judge(clearly_worse(**configs), hypotheses_tested=5)
+
+    assert "Takeaway: adding minutes change to the previous valuation made predictions worse" in judged["explanation"]
+
+
+def test_finalize_adjusts_reverse_p_values_with_holm():
+    from research.hypotheses import finalize
+
+    judged = finalize([clearly_worse(p_value_reverse=0.01), clearly_worse(p_value_reverse=0.02),
+                       base_result(p_value=0.5)])
+
+    assert [r["p_adjusted_reverse"] for r in judged[:2]] == pytest.approx([0.02, 0.02])  # Holm over 2
+    assert judged[2]["p_adjusted_reverse"] is None

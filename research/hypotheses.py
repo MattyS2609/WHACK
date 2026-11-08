@@ -115,6 +115,7 @@ def compare(hypothesis: dict, baseline: ExperimentRun, challenger: ExperimentRun
     wins = sum(s["challenger_won"] for s in per_season)
     players = b["player_id"].to_numpy()
     p_value = paired_permutation_p_value(improvement, players)
+    p_value_reverse = paired_permutation_p_value(-improvement, players)  # "is the baseline better?"
     chance = shuffled_target_chance(actual, b["predicted"].to_numpy(), c["predicted"].to_numpy(),
                                     b["season"].to_numpy())
 
@@ -143,6 +144,7 @@ def compare(hypothesis: dict, baseline: ExperimentRun, challenger: ExperimentRun
         "test_seasons_count": len(per_season),
         "per_season": per_season,
         "p_value": p_value,
+        "p_value_reverse": p_value_reverse,
         "chance_baseline": {**chance, "note": "Improvement seen when true values are shuffled within "
                             "each season: what luck and prediction spread alone produce."},
         "rows": int(len(actual)),
@@ -156,11 +158,16 @@ def compare(hypothesis: dict, baseline: ExperimentRun, challenger: ExperimentRun
 
 
 def finalize(results: list[dict]) -> list[dict]:
-    """Holm-adjust p-values across every hypothesis tested, then apply the verdict rule."""
+    """Holm-adjust p-values (and reverse p-values) across every hypothesis tested, then apply the verdict rule."""
     if not results:
         return []
     adjusted = holm([r["p_value"] for r in results])
-    return [judge({**r, "p_adjusted": p}, len(results)) for r, p in zip(results, adjusted)]
+    # The reverse test ("is the baseline better?") is a second family, Holm-adjusted on its own.
+    reverse = [i for i, r in enumerate(results) if isinstance(r.get("p_value_reverse"), (int, float))]
+    reverse_adjusted = dict(zip(reverse, holm([results[i]["p_value_reverse"] for i in reverse]))) if reverse else {}
+    return [judge({**r, "p_adjusted": p, "p_adjusted_reverse": reverse_adjusted.get(i),
+                   "reverse_hypotheses_tested": len(reverse)}, len(results))
+            for i, (r, p) in enumerate(zip(results, adjusted))]
 
 
 def run_hypotheses(hypotheses: list[dict], data: pd.DataFrame,
