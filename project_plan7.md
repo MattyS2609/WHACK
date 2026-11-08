@@ -1,0 +1,46 @@
+# Project plan 7: club recruitment tab
+
+**Scope:** only the club recruitment tab. That's the `Recruitment` component in `frontend/app/page.tsx`, the recruitment functions in `frontend/lib/api.ts`, a new `frontend/lib/recruitment.ts`, and `backend/routes/recruitment.py`. **No other tab is touched:** player valuation, custom analysis and AI research stay as they are, and so do the shared `toPlayer` and `request` helpers.
+
+**Rules:** test-first; commit at each objective when `python -m pytest -q`, the frontend unit tests, `npx next build` and `npx next lint` pass.
+
+## Problems found
+
+| # | Problem | Evidence |
+| --- | --- | --- |
+| C1 | **"Cannot read properties of undefined (reading 'split')" on every shortlist.** Recommendations name the player in `player_name`, but `fetchRecommendations` passes them to `toPlayer`, which reads `raw.name.split(...)`. | `api.ts` `toPlayer`; `POST /recommendations` response |
+| C2 | **An empty budget or age box shows "[object Object]".** An empty number box becomes 0, the API rejects it with a list of errors, and the list is turned into text. | Real API: `budget: 0` returns 422 with a list `detail` |
+| C3 | **An unknown club is accepted silently,** returning a shortlist for a club that doesn't exist. | `"Nowhere FC"` returns 200 with 10 players |
+| C4 | **Switching clubs quickly can show the wrong club's squad needs,** because there's no check for stale responses. | Same pattern as the earlier player-search bug |
+| C5 | **Results stay on screen after the brief changes,** with no label saying which brief they're for. | Recruitment component |
+| C6 | **The score breakdown is returned but never shown,** and strengths and weaknesses look identical. | `score_breakdown` is in the response |
+| C7 | **The budget is typed in raw euros** (35000000). | Form |
+
+The backend audit on real data found no other faults:
+- Needs load for all 136 clubs.
+- 165 shortlists (5 clubs × 11 positions × 3 budgets) were all non-empty, within budget and age, the right position, without the requesting club's players, with scores from 0 to 100, and at most 2.3 seconds each.
+
+## Objective 1: shortlists render (C1)
+
+- [ ] `lib/recruitment.ts` `toRecommendation(raw)` maps a recommendation, including `player_name`, the score breakdown, strengths and weaknesses. `fetchRecommendations` uses it.
+- [ ] Unit tests (`npm test`) cover the real response shape and missing optional fields.
+
+## Objective 2: invalid briefs are explained (C2, C3)
+
+- [ ] `validateBrief` checks the brief before sending: a club is chosen, the position is known, the budget is above zero, and the maximum age is between 15 and 45. The form shows a readable message.
+- [ ] `POST /recommendations` returns 404 for a club outside the club list, with a clear message.
+
+## Objective 3: a tab you can trust (C4–C7)
+
+- [ ] Squad needs ignore stale responses.
+- [ ] Results are labelled with the brief they answer, and cleared when the club or position changes.
+- [ ] Each target shows its score breakdown, and strengths and weaknesses are labelled.
+- [ ] The budget is entered in € millions. Clicking a needed position fills it into the brief.
+
+## Objective 4: check it end to end
+
+- [ ] All checks pass. Run the real API and frontend, and exercise the tab's requests on real data.
+
+## Results
+
+The results are recorded below as each objective completes.
