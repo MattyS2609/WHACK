@@ -17,7 +17,7 @@ from backend.routes import assistant, players, recruitment, research
 app = FastAPI(title="WHACK scouting API")
 
 # Comma-separated origins allowed to call the API; defaults to the Next.js dev server.
-FRONTEND_ORIGINS = os.environ.get("FRONTEND_ORIGINS", "http://localhost:3000").split(",")
+FRONTEND_ORIGINS = os.environ.get("FRONTEND_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000").split(",")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in FRONTEND_ORIGINS],

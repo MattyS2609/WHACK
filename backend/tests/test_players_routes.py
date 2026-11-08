@@ -82,3 +82,57 @@ def test_search_ignores_accents_and_case(client, monkeypatch):
     names = [p["name"] for p in client.get("/players?search=kokcu").json()]
 
     assert names == ["Orkun Kökçü"]
+
+
+def _row(pid, name, club, value, league="GB1"):
+    return {"player_id": pid, "name": name, "sub_position": "Centre-Forward", "age_at_season_start": 25,
+            "current_club_name": club, "league": league, "market_value_in_eur": value, "minutes_played": 2000,
+            "goals": 5, "assists": 2, "season_start_year": 2024, "season": "2024/25"}
+
+
+SEARCH_PLAYERS = pd.DataFrame([
+    _row(1, "Ibrahim Salah", "Home FC", 10_000_000), _row(2, "Mohamed Salah", "Home FC", 50_000_000),
+    _row(3, "Anass Salah-Eddine", "Home FC", 5_000_000), _row(4, "Tom Mosalah", "Home FC", 90_000_000),
+    _row(5, "Ethan Mbappé", "Away FC", 1_000_000, league="FR1"), _row(6, "Kylian Mbappé", "Away FC", 180_000_000),
+    _row(7, "Far Away Salah", "Far FC", 99_000_000, league="TR1"),
+])
+SEARCH_CLUBS = pd.DataFrame([
+    {"club_id": 1, "club_name": "Home FC", "league": "GB1", "season_start_year": 2024},
+    {"club_id": 2, "club_name": "Away FC", "league": "ES1", "season_start_year": 2024},
+    {"club_id": 3, "club_name": "Far FC", "league": "TR1", "season_start_year": 2024},
+])
+
+
+@pytest.fixture
+def search_client(client, monkeypatch):
+    monkeypatch.setattr(routes, "_players", lambda: SEARCH_PLAYERS)
+    monkeypatch.setattr(routes, "_clubs", lambda: SEARCH_CLUBS)
+    return client
+
+
+def _names(client, query):
+    return [p["name"] for p in client.get("/players", params={"search": query}).json()]
+
+
+def test_without_a_search_the_list_is_the_most_valuable_players_in_the_six_leagues(search_client):
+    assert _names(search_client, "") == ["Kylian Mbappé", "Tom Mosalah", "Mohamed Salah", "Ibrahim Salah",
+                                         "Anass Salah-Eddine", "Ethan Mbappé"]
+
+
+def test_results_rank_name_words_before_partial_matches_then_by_value(search_client):
+    assert _names(search_client, "salah") == ["Mohamed Salah", "Ibrahim Salah", "Anass Salah-Eddine", "Tom Mosalah"]
+    assert _names(search_client, "mbappe") == ["Kylian Mbappé", "Ethan Mbappé"]
+
+
+def test_a_full_name_match_comes_first(search_client):
+    assert _names(search_client, "ibrahim salah")[0] == "Ibrahim Salah"
+
+
+def test_players_at_clubs_outside_the_six_leagues_are_not_listed(search_client):
+    assert "Far Away Salah" not in _names(search_client, "far away")
+
+
+def test_profile_league_is_the_current_clubs_league(search_client):
+    body = search_client.get("/players/5").json()
+
+    assert body["club"] == "Away FC" and body["league"] == "ES1"

@@ -19,16 +19,16 @@
 
 ### Objective 1.1: a defined, ranked player list (backend)
 
-- [ ] **Who is in the list:** active players (a season in the last two) whose current club is in one of the six leagues (`recruitment.scope`, the same rule as club recruitment).
-- [ ] **Empty search:** the 50 most valuable players by current market value.
-- [ ] **With a search** (case- and accent-insensitive), ranked:
+- [x] **Who is in the list:** active players (a season in the last two) whose current club is in one of the six leagues (`recruitment.scope`, the same rule as club recruitment).
+- [x] **Empty search:** the 50 most valuable players by current market value.
+- [x] **With a search** (case- and accent-insensitive), ranked:
   1. full-name match;
   2. a name word that starts with the query;
   3. the query appears anywhere in the name.
 
   Within each tier, higher market value comes first. At most 50 results.
-- [ ] **Profile league** is the current club's league (from the club table), falling back to the season's league.
-- [ ] **CORS:** allow both `localhost:3000` and `127.0.0.1:3000` by default.
+- [x] **Profile league** is the current club's league (from the club table), falling back to the season's league.
+- [x] **CORS:** allow both `localhost:3000` and `127.0.0.1:3000` by default.
 
 **Accept:** route tests for the default list, ranking, scope and league; on real data, "salah" returns Mohamed Salah first and "mbappe" returns Kylian first.
 
@@ -48,3 +48,18 @@
 ## Results
 
 The results are recorded below as each objective completes.
+
+**Objective 1.1 (done).**
+- `pytest`: 273 passed, including 5 new route tests for the default list, ranking, full-name priority, scope and the club's league.
+- **Real data:**
+
+  | Search | Results |
+  | --- | --- |
+  | (empty) | The 50 most valuable players: Lamine Yamal, Erling Haaland, Kylian Mbappé… |
+  | "salah" | Mohamed Salah first |
+  | "mbappe" | Kylian, then Ethan |
+  | "saka" | Bukayo Saka, then Wan-Bissaka |
+  | "lautaro" | Lautaro Martínez (Inter, IT1) |
+
+- Searches take 0.01–0.02 seconds; the default and one-letter lists take 0.15–0.33 seconds.
+- The profile league is now the current club's league.
