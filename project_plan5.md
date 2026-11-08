@@ -28,9 +28,9 @@
 
 ## Objective 4: end-to-end check
 
-- [ ] All tests pass, the frontend builds and lints, and the smoke demo passes.
-- [ ] The report's consistency checks pass.
-- [ ] `/clubs` includes Serie A clubs and no Primeira Liga clubs, and shortlists and destinations stay within the six leagues.
+- [x] All tests pass, the frontend builds and lints, and the smoke demo passes.
+- [x] The report's consistency checks pass.
+- [x] `/clubs` includes Serie A clubs and no Primeira Liga clubs, and shortlists and destinations stay within the six leagues.
 
 ## Results
 
@@ -64,3 +64,10 @@ The results are recorded below as each objective completes.
   - `recruitment/INTEGRATION.md` has the scope and the new R1 and R2 numbers.
 - **Check:** a search of the repository finds PO1 only in tests that assert its exclusion, the superseded ADR's history, and this plan.
 - `pytest`: 267 passed.
+
+**Objective 4 (done).**
+- `pytest`: 267 passed. `next build` and `next lint` both clean. Smoke demo: all routes pass on real data.
+- **`/clubs` on real data:** 136 clubs: IT1 25, GB1 25, ES1 23, L1 21, FR1 21, NL1 21. Serie A clubs include AC Milan, AC Monza, ACF Fiorentina and AS Roma. There are no Primeira Liga clubs; Benfica is gone.
+- **Shortlists and destinations:** Arsenal FC shortlists for four positions draw only from ES1, FR1, GB1, IT1, L1 and NL1. Destinations (131 clubs) are limited to the same leagues.
+- The research report's consistency checks pass.
+- **Not changed:** player search (`/players`) still finds any active player in the data, including some now at clubs outside the six leagues (for example, a player now at Newell's Old Boys). Recruitment, which the scope rule applies to, never offers them.
