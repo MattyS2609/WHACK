@@ -40,9 +40,9 @@ Follows [`project_plan3.md`](project_plan3.md). Work happens on `main`, one mile
 
 ## Milestone 3: combine good hypotheses
 
-- [ ] **3.1 Combination rule.** `research.combine.propose_combination(results, hypotheses)` takes the "real", challenger-better hypotheses that share a baseline and a learning model. It merges the challenger features of the best two or three and uses the most accurate model among them. It returns nothing if fewer than two qualify, or if the combination has already been tested.
-- [ ] **3.2 Combination endpoint.** `POST /research/combine` proposes the combination, tests it, and says which hypotheses it came from (`combined_from`).
-- [ ] **3.3 Assistant flow.** After a batch, the assistant tries a combination, and the UI shows whether it beat its parents.
+- [x] **3.1 Combination rule.** `research.combine.propose_combination(results, hypotheses)` takes the "real", challenger-better hypotheses that share a baseline and a learning model. It merges the challenger features of the best two or three and uses the most accurate model among them. It returns nothing if fewer than two qualify, or if the combination has already been tested.
+- [x] **3.2 Combination endpoint.** `POST /research/combine` proposes the combination, tests it, and says which hypotheses it came from (`combined_from`).
+- [x] **3.3 Assistant flow.** After a batch, the assistant tries a combination, and the UI shows whether it beat its parents.
 
 **Accept:**
 - Unit tests on synthetic results.
@@ -82,3 +82,12 @@ The results are recorded below as each milestone completes.
 - **Real data, the UI flow with Ollama stopped:** `/assistant/hypotheses` with `count: 3` proposed 3 distinct hypotheses (the requested configuration, then current-season statistics, then performance trends). `/research/run-batch` tested all 3 in 1.8 seconds.
 - **Results:** all three were inconclusive. Each was worse than the previous valuation alone: by €47k (won 1/4 seasons), €128k (0/4) and €137k (0/4). That's consistent with H2.
 - The report went from 10 to 13 results under one Holm correction. The batch summary template lists every result's verdict.
+
+**Milestone 3 (done).**
+- `pytest`: 252 passed. `next build` and `next lint` both clean.
+- **Rule:**
+  - Parents are "real", challenger-better hypotheses with a learning-model challenger, ranked by walk-forward MAE. Every hypothesis shares the same test seasons, so the MAEs are directly comparable; improvements against different baselines are not.
+  - The candidate is the best parent's model, using the union of the parents' features.
+  - It's tested against the best parent's own challenger, and joins the Holm correction like any other hypothesis.
+- **Real data:** a second assistant batch found one new real result: `assistant-xgboost-b0bcee`, where performance statistics alone beat the median heuristic by €1.69m (4/4 seasons). The other two were inconclusive.
+- `/research/combine` then reported, correctly, that no combination was worth testing: "H3, the most accurate parent, already uses every feature of H5, assistant-xgboost-a031e6, so combining them adds no new features." The UI shows that reason, or the combination's verdict when one is tested.

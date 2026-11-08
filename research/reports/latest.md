@@ -1,6 +1,6 @@
 # Research report: player valuation
 
-Generated 2026-11-08T00:00:10+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
+Generated 2026-11-08T00:03:59+00:00. Research question: *How accurately can historical player performance and market-value trajectories predict current and future football player valuations?*
 
 Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 2021/22, 2022/23, 2023/24; final confirmation season: 2024/25.
 
@@ -8,19 +8,22 @@ Data: 10,191 predictions for 4,515 players. Walk-forward test seasons: 2020/21, 
 
 | ID | Question | Verdict | Challenger improvement | 95% CI | Seasons won | Adjusted p |
 | --- | --- | --- | --- | --- | --- | --- |
-| H1 | Does a player's previous valuation predict their next value more accurately than performance statistics alone? | **real** | €5.55m | €5.26m to €5.87m | 4/4 | 0.006 |
+| H1 | Does a player's previous valuation predict their next value more accurately than performance statistics alone? | **real** | €5.55m | €5.26m to €5.87m | 4/4 | 0.008 |
 | H2 | Does combining previous valuation with performance trends improve predictions over previous valuation alone? | **inconclusive** | -€35k | -€57k to -€15k | 1/4 | 1.000 |
-| H3 | Is XGBoost more accurate than Random Forest for predicting player market values? | **real** | €60k | €43k to €77k | 4/4 | 0.006 |
+| H3 | Is XGBoost more accurate than Random Forest for predicting player market values? | **real** | €60k | €43k to €77k | 4/4 | 0.008 |
 | H4 | Do different player positions need different valuation models? | **inconclusive** | -€38k | -€60k to -€19k | 0/4 | 1.000 |
-| H5 | Does knowing a player's age improve predictions of their future market value? | **real** | €97k | €79k to €116k | 4/4 | 0.006 |
+| H5 | Does knowing a player's age improve predictions of their future market value? | **real** | €97k | €79k to €116k | 4/4 | 0.008 |
 | assistant-1 | Do the supplied features improve valuation? | **inconclusive** | -€7.21m | -€7.63m to -€6.82m | 0/4 | 1.000 |
-| R1-forecast | Do similar-player forecasts predict value 1 season(s) ahead more accurately than assuming it stays the same? | **real** | €319k | €279k to €360k | 4/4 | 0.006 |
+| R1-forecast | Do similar-player forecasts predict value 1 season(s) ahead more accurately than assuming it stays the same? | **real** | €319k | €279k to €360k | 4/4 | 0.008 |
 | R2-recommendations | Do recommended players gain more value over the next season than same-position players at a similar price? | **lucky** | €636k | -€907k to €2.28m | 3/4 | 1.000 |
-| assistant-xgboost-a4c505 | Find a valuation approach that can beat a simple heuristic. | **real** | €7.11m | €6.66m to €7.60m | 4/4 | 0.006 |
-| assistant-xgboost-a031e6 | Find a valuation approach that can beat a simple heuristic. | **real** | €7.12m | €6.67m to €7.61m | 4/4 | 0.006 |
+| assistant-xgboost-a4c505 | Find a valuation approach that can beat a simple heuristic. | **real** | €7.11m | €6.66m to €7.60m | 4/4 | 0.008 |
+| assistant-xgboost-a031e6 | Find a valuation approach that can beat a simple heuristic. | **real** | €7.12m | €6.67m to €7.61m | 4/4 | 0.008 |
 | assistant-xgboost-1c9fed | Does this configuration improve MAE? | **inconclusive** | -€47k | -€72k to -€25k | 1/4 | 1.000 |
 | assistant-xgboost-6b900e | Do current-season minutes, goals and assists add to the previous valuation? | **inconclusive** | -€128k | -€146k to -€112k | 0/4 | 1.000 |
 | assistant-xgboost-dca96b | Do season-on-season performance trends add to the previous valuation? | **inconclusive** | -€137k | -€156k to -€121k | 0/4 | 1.000 |
+| assistant-xgboost-cb8d6d | Does how old the last valuation is change its usefulness? | **inconclusive** | -€131k | -€149k to -€115k | 0/4 | 1.000 |
+| assistant-xgboost-126a01 | Does the league a player plays in add to the previous valuation? | **inconclusive** | -€120k | -€133k to -€108k | 0/4 | 1.000 |
+| assistant-xgboost-b0bcee | Do performance statistics alone beat the median heuristic? | **real** | €1.69m | €1.46m to €1.92m | 4/4 | 0.008 |
 
 For valuation comparisons, improvement is baseline MAE minus challenger MAE. External value-gain comparisons use challenger gain minus baseline gain. Positive improvement always favours the challenger.
 
@@ -28,7 +31,7 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 
 - Baseline: XGBoost (4 features), MAE €7.09m, RMSE €13.02m
 - Challenger: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
-- Real: the previous-valuation baseline beat XGBoost (4 features) by €5.55m per prediction on average (95% CI €5.26m to €5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.006 across 13 hypotheses).
+- Real: the previous-valuation baseline beat XGBoost (4 features) by €5.55m per prediction on average (95% CI €5.26m to €5.87m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
 - Final season 2024/25 (confirmation only): baseline €7.74m, challenger €1.73m.
 
 ### H2: Does combining previous valuation with performance trends improve predictions over previous valuation alone?
@@ -42,7 +45,7 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 
 - Baseline: Random Forest (13 features), MAE €1.63m, RMSE €3.24m
 - Challenger: XGBoost (13 features), MAE €1.57m, RMSE €3.09m
-- Real: XGBoost (13 features) beat Random Forest (13 features) by €60k per prediction on average (95% CI €43k to €77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.006 across 13 hypotheses).
+- Real: XGBoost (13 features) beat Random Forest (13 features) by €60k per prediction on average (95% CI €43k to €77k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
 - Final season 2024/25 (confirmation only): baseline €1.73m, challenger €1.69m.
 
 ### H4: Do different player positions need different valuation models?
@@ -56,7 +59,7 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 
 - Baseline: XGBoost (12 features), MAE €1.67m, RMSE €3.31m
 - Challenger: XGBoost (13 features), MAE €1.57m, RMSE €3.09m
-- Real: XGBoost (13 features) beat XGBoost (12 features) by €97k per prediction on average (95% CI €79k to €116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.006 across 13 hypotheses).
+- Real: XGBoost (13 features) beat XGBoost (12 features) by €97k per prediction on average (95% CI €79k to €116k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
 - Final season 2024/25 (confirmation only): baseline €1.79m, challenger €1.69m.
 
 ### assistant-1: Do the supplied features improve valuation?
@@ -69,14 +72,14 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 ### R1-forecast: Do similar-player forecasts predict value 1 season(s) ahead more accurately than assuming it stays the same?
 
 - Metric: mae; positive improvement favours the challenger.
-- Real: similar-player forecasts beat the unchanged-value baseline by €319k per prediction on average (95% CI €279k to €360k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.006 across 13 hypotheses).
+- Real: similar-player forecasts beat the unchanged-value baseline by €319k per prediction on average (95% CI €279k to €360k), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
 - Significance method: One-sided paired permutation grouped by player, 2000 draws, seed 42
 - External comparison: final-season and shuffled-target evidence not supplied.
 
 ### R2-recommendations: Do recommended players gain more value over the next season than same-position players at a similar price?
 
 - Metric: mean_value_change_eur; positive improvement favours the challenger.
-- Lucky: recommended players looked better than same-position price peers by €636k on average, but the 95% CI -€907k to €2.28m includes zero or less; after correcting for 13 hypotheses it is not significant (adjusted p = 1.000).
+- Lucky: recommended players looked better than same-position price peers by €636k on average, but the 95% CI -€907k to €2.28m includes zero or less; after correcting for 16 hypotheses it is not significant (adjusted p = 1.000).
 - Significance method: One-sided paired permutation grouped by player, 2000 draws, seed 42
 - External comparison: final-season and shuffled-target evidence not supplied.
 
@@ -84,14 +87,14 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 
 - Baseline: the median baseline, MAE €8.78m, RMSE €17.68m
 - Challenger: XGBoost (4 features), MAE €1.67m, RMSE €3.31m
-- Real: XGBoost (4 features) beat the median baseline by €7.11m per prediction on average (95% CI €6.66m to €7.60m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.006 across 13 hypotheses).
+- Real: XGBoost (4 features) beat the median baseline by €7.11m per prediction on average (95% CI €6.66m to €7.60m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
 - Final season 2024/25 (confirmation only): baseline €9.93m, challenger €1.79m.
 
 ### assistant-xgboost-a031e6: Find a valuation approach that can beat a simple heuristic.
 
 - Baseline: the median baseline, MAE €8.78m, RMSE €17.68m
 - Challenger: XGBoost (1 features), MAE €1.65m, RMSE €3.28m
-- Real: XGBoost (1 features) beat the median baseline by €7.12m per prediction on average (95% CI €6.67m to €7.61m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.006 across 13 hypotheses).
+- Real: XGBoost (1 features) beat the median baseline by €7.12m per prediction on average (95% CI €6.67m to €7.61m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
 - Final season 2024/25 (confirmation only): baseline €9.93m, challenger €1.80m.
 
 ### assistant-xgboost-1c9fed: Does this configuration improve MAE?
@@ -114,6 +117,27 @@ For valuation comparisons, improvement is baseline MAE minus challenger MAE. Ext
 - Challenger: XGBoost (4 features), MAE €1.68m, RMSE €3.29m
 - Not supported: the previous-valuation baseline was more accurate than XGBoost (4 features) by €137k per prediction (95% CI -€156k to -€121k); XGBoost (4 features) won 0/4 test seasons.
 - Final season 2024/25 (confirmation only): baseline €1.73m, challenger €1.81m.
+
+### assistant-xgboost-cb8d6d: Does how old the last valuation is change its usefulness?
+
+- Baseline: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
+- Challenger: XGBoost (2 features), MAE €1.67m, RMSE €3.34m
+- Not supported: the previous-valuation baseline was more accurate than XGBoost (2 features) by €131k per prediction (95% CI -€149k to -€115k); XGBoost (2 features) won 0/4 test seasons.
+- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €1.81m.
+
+### assistant-xgboost-126a01: Does the league a player plays in add to the previous valuation?
+
+- Baseline: the previous-valuation baseline, MAE €1.54m, RMSE €3.19m
+- Challenger: XGBoost (2 features), MAE €1.66m, RMSE €3.29m
+- Not supported: the previous-valuation baseline was more accurate than XGBoost (2 features) by €120k per prediction (95% CI -€133k to -€108k); XGBoost (2 features) won 0/4 test seasons.
+- Final season 2024/25 (confirmation only): baseline €1.73m, challenger €1.82m.
+
+### assistant-xgboost-b0bcee: Do performance statistics alone beat the median heuristic?
+
+- Baseline: the median baseline, MAE €8.78m, RMSE €17.68m
+- Challenger: XGBoost (4 features), MAE €7.09m, RMSE €13.02m
+- Real: XGBoost (4 features) beat the median baseline by €1.69m per prediction on average (95% CI €1.46m to €1.92m), won 4/4 test seasons, and the gain is unlikely to be chance (adjusted p = 0.008 across 16 hypotheses).
+- Final season 2024/25 (confirmation only): baseline €9.93m, challenger €7.74m.
 
 ## Most accurate approach
 

@@ -144,6 +144,12 @@ export async function runHypothesisBatch(hypotheses: unknown[]): Promise<Researc
   return body.results;
 }
 
+export type Combination = { parents: string[]; reason: string; result: ResearchResult | null; beats_best_parent: boolean };
+
+export async function combineHypotheses(): Promise<Combination> {
+  return request("/research/combine", { method: "POST" });
+}
+
 export async function fetchResearchAllowed(): Promise<{ models: string[]; features: string[] }> {
   return request("/research/allowed");
 }

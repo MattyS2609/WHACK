@@ -116,3 +116,30 @@ def test_invalid_hypotheses_are_422_with_a_reason(client, bad, phrase):
 
     assert response.status_code == 422
     assert phrase in response.json()["detail"]
+
+
+def test_combine_reports_why_no_combination_is_possible(client):
+    run_research(data=DATA)
+
+    body = client.post("/research/combine").json()
+
+    assert body["result"] is None
+    assert body["reason"]
+
+
+def test_combine_tests_the_proposed_combination_and_adds_it_to_the_report(client, monkeypatch):
+    import research.run as run_module
+
+    run_research(data=DATA)
+    hypothesis = {"id": "combo-test", "question": "Combined?", "baseline": {"model": "previous_value"},
+                  "challenger": {"model": "xgboost", "features": ["previous_value", "goals", "assists"]},
+                  "submitted_by": "combination"}
+    monkeypatch.setattr(run_module, "propose_combination",
+                        lambda results: {"hypothesis": hypothesis, "parents": ["A1", "A2"], "reason": "test"})
+
+    body = client.post("/research/combine").json()
+
+    assert body["parents"] == ["A1", "A2"]
+    assert body["result"]["id"] == "combo-test"
+    assert body["beats_best_parent"] == (body["result"]["verdict"] == "real")
+    assert "combo-test" in [r["id"] for r in client.get("/research/report").json()["results"]]

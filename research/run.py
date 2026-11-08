@@ -13,6 +13,7 @@ from pathlib import Path
 from research import config
 from research.external import normalize_external_result
 from research.analysis import feature_importance
+from research.combine import propose_combination
 from research.data import file_sha256, load_research_data
 from research.experiments import TARGET, ExperimentRun, save_experiment
 from research.hypotheses import BUILTIN_HYPOTHESES, finalize, normalize_hypothesis, run_hypotheses
@@ -167,6 +168,25 @@ def run_batch(raw_hypotheses: list[dict], training_path=config.TRAINING_PATH,
         write_report(report)
     judged = {r["id"]: r for r in report["results"]}
     return [judged[h["id"]] for h in hypotheses]
+
+
+def run_combination(training_path=config.TRAINING_PATH, players_path=config.PLAYERS_PATH, data=None) -> dict:
+    """Combine the best real hypotheses in the report (research.combine) and test the result.
+
+    Returns `{"parents", "reason", "result", "beats_best_parent"}`; `result` is None,
+    with the reason, when no worthwhile combination exists. Raises ValueError before
+    the first research run.
+    """
+    report = load_report()
+    if report is None:
+        raise ValueError("Run python -m research.run before combining hypotheses")
+    proposal = propose_combination(report["results"])
+    if proposal["hypothesis"] is None:
+        return {"parents": proposal["parents"], "reason": proposal["reason"], "result": None,
+                "beats_best_parent": False}
+    result = run_batch([proposal["hypothesis"]], training_path, players_path, data)[0]
+    return {"parents": proposal["parents"], "reason": proposal["reason"], "result": result,
+            "beats_best_parent": result["verdict"] == "real"}
 
 
 def _full_record(summary: dict) -> dict:

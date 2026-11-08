@@ -16,7 +16,7 @@ from research import config
 from research.data import load_research_data
 from research.hypotheses import BUILTIN_HYPOTHESES, normalize_hypothesis
 from research.report import load_report
-from research.run import run_batch, run_submitted, submitted_hypotheses
+from research.run import run_batch, run_combination, run_submitted, submitted_hypotheses
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -99,5 +99,18 @@ def run_many(body: dict[str, Any], data: pd.DataFrame = Depends(get_research_dat
         raise HTTPException(status_code=422, detail="Body must be {\"hypotheses\": [...]}")
     try:
         return {"results": run_batch(hypotheses, data=data)}
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/combine")
+def combine(data: pd.DataFrame = Depends(get_research_data)) -> dict[str, Any]:
+    """Merge the best 'real' hypotheses into one candidate and test it against the strongest parent.
+
+    Returns `{"parents", "reason", "result", "beats_best_parent"}`; `result` is null
+    (with the reason) when no worthwhile combination exists.
+    """
+    try:
+        return run_combination(data=data)
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error
