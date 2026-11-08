@@ -83,10 +83,14 @@ def test_batch_summary_template_lists_every_result(offline):
     assert "1 real, 1 lucky, 0 rejected, 0 inconclusive" in text
 
 
-def _model_reply(*items):
-    return json.dumps({"hypotheses": [
-        {"question": q, "baseline_model": bm, "baseline_features": bf, "challenger_model": cm, "challenger_features": cf}
-        for q, bm, bf, cm, cf in items]})
+def _model_reply(previous=(), heuristic=()):
+    """A reply in the two-group format: (question, model, features) per hypothesis."""
+    group = lambda items: [{"question": q, "challenger_model": m, "challenger_features": f} for q, m, f in items]  # noqa: E731
+    return json.dumps({"against_previous_value": group(previous), "against_heuristic": group(heuristic)})
+
+
+def _baselines(body):
+    return [h["baseline"]["model"] for h in body["hypotheses"]]
 
 
 def test_ollama_proposals_are_used_first_and_counted(monkeypatch):
@@ -95,18 +99,56 @@ def test_ollama_proposals_are_used_first_and_counted(monkeypatch):
     def fake_llm(data, label, **kwargs):
         seen.update(kwargs)
         return _model_reply(
-            ("Do goals add to value?", "previous_value", [], "xgboost", ["previous_value", "goals"]),
-            ("Does Random Forest use minutes well?", "median", [], "random_forest", ["minutes_played", "age_at_season_start"]),
-            ("Do assists add to value?", "previous_value", [], "xgboost", ["previous_value", "assists"]))
+            previous=[("Do goals add to value?", "xgboost", ["previous_value", "goals"]),
+                      ("Do assists add to value?", "xgboost", ["previous_value", "assists"])],
+            heuristic=[("Can minutes and age alone beat a naive guess?", "random_forest",
+                        ["minutes_played", "age_at_season_start"])])
 
     monkeypatch.setattr(assistant, "_llm", fake_llm)
     body = TestClient(app).post("/assistant/hypotheses", json={"data": {"count": 3}}).json()
 
     assert body["source"] == "ollama" and body["from_model"] == 3
     assert [h["question"] for h in body["hypotheses"]][0] == "Do goals add to value?"
-    schema = seen["schema"]["properties"]["hypotheses"]["items"]["properties"]
-    assert "xgboost" in schema["challenger_model"]["enum"] and "goals" in schema["challenger_features"]["items"]["enum"]
     assert "Measurements:" not in seen["prompt"] and "already tested" in seen["prompt"].lower()
+
+
+def test_a_batch_mixes_previous_valuation_and_heuristic_baselines(monkeypatch):
+    seen = {}
+
+    def fake_llm(data, label, **kwargs):
+        seen.update(kwargs)
+        return _model_reply(
+            previous=[("Do goals add to value?", "xgboost", ["goals"]),  # previous value is added for the model
+                      ("Do assists add to value?", "xgboost", ["previous_value", "assists"])],
+            heuristic=[("Can minutes alone beat a naive guess?", "xgboost", ["minutes_played"])])
+
+    monkeypatch.setattr(assistant, "_llm", fake_llm)
+    body = TestClient(app).post("/assistant/hypotheses", json={"data": {"count": 3}}).json()
+
+    assert sorted(_baselines(body)) == ["median", "previous_value", "previous_value"]
+    assert body["hypotheses"][0]["challenger"]["features"] == ["previous_value", "goals"]
+    groups = seen["schema"]["properties"]
+    assert groups["against_previous_value"]["minItems"] == groups["against_previous_value"]["maxItems"] == 2
+    assert groups["against_heuristic"]["minItems"] == groups["against_heuristic"]["maxItems"] == 1
+    heuristic_features = groups["against_heuristic"]["items"]["properties"]["challenger_features"]["items"]["enum"]
+    assert "goals" in heuristic_features
+    assert not {"previous_value", "previous_market_value_in_eur"} & set(heuristic_features)
+
+
+@pytest.mark.parametrize("count, previous, heuristic", [(1, 1, 0), (2, 1, 1), (3, 2, 1), (6, 3, 3)])
+def test_offline_batches_keep_the_mix(offline, count, previous, heuristic):
+    body = offline.post("/assistant/hypotheses", json={"data": {"count": count}}).json()
+
+    assert _baselines(body).count("previous_value") == previous
+    assert _baselines(body).count("median") == heuristic
+
+
+def test_heuristic_challengers_never_use_the_previous_value(offline):
+    body = offline.post("/assistant/hypotheses", json={"data": {"count": 6}}).json()
+
+    for hypothesis in body["hypotheses"]:
+        if hypothesis["baseline"]["model"] == "median":
+            assert not {"previous_value", "previous_market_value_in_eur"} & set(hypothesis["challenger"]["features"])
 
 
 def test_an_echoed_or_invalid_reply_is_reported_as_template(monkeypatch):
