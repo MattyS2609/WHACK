@@ -39,7 +39,7 @@ The backend audit on real data found no other faults:
 
 ## Objective 4: check it end to end
 
-- [ ] All checks pass. Run the real API and frontend, and exercise the tab's requests on real data.
+- [x] All checks pass. Run the real API and frontend, and exercise the tab's requests on real data.
 
 ## Results
 
@@ -63,3 +63,12 @@ The results are recorded below as each objective completes.
 - Each target shows four score bars (performance, regular starter, value for money, age and potential), with strengths and weaknesses labelled "Strength" and "Watch".
 - The budget is entered in € millions.
 - `npm test`: 4 passed. `next build` and `next lint` are clean. The diff only touches `Recruitment`, its new `ScoreBars` helper and the recruitment imports.
+
+**Objective 4 (done).** Ran the real API and the built frontend, and called every request the tab makes from `http://localhost:3000`:
+- **Basics:** the page returns 200. `/clubs` returns 136 clubs and `/positions` returns 11.
+- **Arsenal FC's needs:** none flagged, so the tab shows "No urgent needs".
+- **A shortlist:** `POST /recommendations` (Centre-Forward, €60m, age 27 or under) returns 200 in 1.1 seconds, with the right `access-control-allow-origin` header. Mapped with `toRecommendation`, it's led by Ayase Ueda (Feyenoord, score 80), Estéban Lepaul and Donyell Malen.
+- **Unknown club:** 404 with "Unknown club 'Nowhere FC'; choose one from GET /clubs".
+- No tracebacks in the API log.
+- **Checks:** `pytest` 274 passed, `npm test` 4 passed, `next build` and `next lint` clean.
+- **Not checked:** clicking through in a browser, since no browser automation is available.
