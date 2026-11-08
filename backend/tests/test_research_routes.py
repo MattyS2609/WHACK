@@ -1,5 +1,7 @@
 """API tests for the research endpoints, on synthetic data in a temporary folder."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -66,25 +68,41 @@ def test_assistant_style_hypothesis_runs_and_joins_the_report(client):
     assert "assistant-1" in [h["id"] for h in client.get("/research/hypotheses").json()]
 
 
-def test_assistant_hypothesis_does_not_return_an_identical_baseline(client, monkeypatch):
-    monkeypatch.setattr(
-        assistant_routes,
-        "_llm",
-        lambda data, label, **kwargs: '{"question":"Does this configuration improve MAE?","model":"previous_value","features":["previous_value"]}',
-    )
+def test_assistant_replaces_a_proposal_identical_to_its_baseline(client, monkeypatch):
+    monkeypatch.setattr(assistant_routes, "_llm", lambda data, label, **kwargs: json.dumps({"hypotheses": [{
+        "question": "Same as baseline?", "baseline_model": "previous_value", "baseline_features": ["previous_value"],
+        "challenger_model": "previous_value", "challenger_features": ["previous_value"]}]}))
 
-    response = client.post("/assistant/hypotheses", json={
-        "data": {
-            "question": "Do the supplied features improve valuation?",
-            "model": "xgboost",
-            "features": ["previous_value", "age_at_season_start"],
-        }
-    })
+    response = client.post("/assistant/hypotheses", json={"data": {
+        "count": 1, "model": "xgboost", "features": ["previous_value", "age_at_season_start"]}})
 
     assert response.status_code == 200
     proposal = response.json()["hypotheses"][0]
-    assert proposal["challenger"]["model"] == "xgboost"
-    assert proposal["challenger"]["features"] == ["previous_value", "age_at_season_start"]
+    assert proposal["challenger"] == {"model": "xgboost", "features": ["previous_value", "age_at_season_start"]}
+
+
+def test_assistant_proposes_several_distinct_hypotheses(client, monkeypatch):
+    monkeypatch.setattr(assistant_routes, "_llm", lambda data, label, **kwargs: (_ for _ in ()).throw(
+        assistant_routes.LLMUnavailable("offline")))
+
+    proposals = client.post("/assistant/hypotheses", json={"data": {"count": 3}}).json()["hypotheses"]
+
+    assert len(proposals) == 3
+    assert len({p["id"] for p in proposals}) == 3
+    assert len({json.dumps([p["baseline"], p["challenger"]], sort_keys=True) for p in proposals}) == 3
+
+
+def test_run_batch_endpoint_tests_every_hypothesis(client):
+    run_research(data=DATA)
+    batch = [{"id": f"B{i}", "question": "q", "baseline": {"model": "previous_value"},
+              "challenger": {"model": "xgboost", "features": ["previous_value", feature]}}
+             for i, feature in enumerate(["goals", "assists"])]
+
+    response = client.post("/research/run-batch", json={"hypotheses": batch})
+
+    assert response.status_code == 200
+    assert [r["id"] for r in response.json()["results"]] == ["B0", "B1"]
+    assert client.post("/research/run-batch", json={"hypotheses": []}).status_code == 422
 
 
 @pytest.mark.parametrize("bad, phrase", [

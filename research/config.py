@@ -29,6 +29,7 @@ SEED = 42
 BOOTSTRAP_SAMPLES = 2000
 PERMUTATIONS = 2000
 ALPHA = 0.05
+MAX_BATCH = 6  # hypotheses per batch request
 SEASON_WIN_SHARE = 2 / 3  # challenger must win at least this share of test seasons
 
 # Features a config may use. "previous_value" is accepted as shorthand.

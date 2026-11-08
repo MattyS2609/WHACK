@@ -139,6 +139,11 @@ export async function runHypothesis(hypothesis: unknown): Promise<any> {
   return request("/research/run", { method: "POST", body: JSON.stringify(hypothesis) });
 }
 
+export async function runHypothesisBatch(hypotheses: unknown[]): Promise<ResearchResult[]> {
+  const body = await request<{ results: ResearchResult[] }>("/research/run-batch", { method: "POST", body: JSON.stringify({ hypotheses }) });
+  return body.results;
+}
+
 export async function fetchResearchAllowed(): Promise<{ models: string[]; features: string[] }> {
   return request("/research/allowed");
 }

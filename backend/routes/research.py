@@ -16,7 +16,7 @@ from research import config
 from research.data import load_research_data
 from research.hypotheses import BUILTIN_HYPOTHESES, normalize_hypothesis
 from research.report import load_report
-from research.run import run_submitted, submitted_hypotheses
+from research.run import run_batch, run_submitted, submitted_hypotheses
 
 router = APIRouter(prefix="/research", tags=["research"])
 
@@ -84,5 +84,20 @@ def run(hypothesis: dict[str, Any], data: pd.DataFrame = Depends(get_research_da
     try:
         normalize_hypothesis(hypothesis, hypothesis.get("submitted_by", "api"))
         return run_submitted(hypothesis, data=data)
+    except ValueError as error:
+        raise HTTPException(status_code=422, detail=str(error)) from error
+
+
+@router.post("/run-batch")
+def run_many(body: dict[str, Any], data: pd.DataFrame = Depends(get_research_data)) -> dict[str, Any]:
+    """Test several hypotheses together (`{"hypotheses": [...]}`, at most 6) under one Holm correction.
+
+    One invalid hypothesis rejects the whole batch with 422 before anything runs.
+    """
+    hypotheses = body.get("hypotheses")
+    if not isinstance(hypotheses, list):
+        raise HTTPException(status_code=422, detail="Body must be {\"hypotheses\": [...]}")
+    try:
+        return {"results": run_batch(hypotheses, data=data)}
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

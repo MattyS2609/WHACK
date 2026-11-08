@@ -5,9 +5,9 @@ import ResearchDetail from "@/components/ResearchDetail";
 import {
   analyseCustomPlayer, fetchClubNeeds, fetchClubs, fetchDataMode, fetchDestinations,
   fetchForecast, fetchPositions, fetchRecommendations, fetchResearchReport, formatMoney, getPlayer,
-  fetchResearchAllowed, proposeHypothesis, runHypothesis, searchPlayers, summarizeResearch,
+  fetchResearchAllowed, proposeHypothesis, runHypothesisBatch, searchPlayers, summarizeResearch,
   type CustomAnalysis, type DataMode, type DestinationWindow, type ForecastResult, type Player,
-  type RecruitmentRequest, type ResearchReport,
+  type RecruitmentRequest, type ResearchReport, type ResearchResult,
 } from "@/lib/api";
 
 type View = "valuation" | "recruitment" | "custom" | "research";
@@ -181,10 +181,22 @@ function Research() {
   const [report, setReport] = useState<ResearchReport | null>(null); const [error, setError] = useState(""); const [summary, setSummary] = useState(""); const [running, setRunning] = useState(false); const [open, setOpen] = useState<string | null>(null);
   const load = () => fetchResearchReport().then(setReport).catch((e) => setError(errorText(e)));
   useEffect(() => { load(); }, []);
-  async function runAssistant() { setRunning(true); setError(""); try { const allowed = await fetchResearchAllowed(); const features = ["previous_value", "age_at_season_start"].filter((item) => allowed.features.includes(item) || item === "previous_value"); const model = Math.random() < 0.1 ? "random_forest" : "xgboost"; if (!allowed.models.includes(model)) throw new Error(`${model === "xgboost" ? "XGBoost" : "Random Forest"} is not available in the backend environment.`); const proposed = await proposeHypothesis({ question: "Find a valuation approach that can beat a simple heuristic.", model, features, baseline_options: ["median", "previous_value"], instruction: "Be creative: choose the most informative baseline heuristic and a genuinely different challenger." }); const result = await runHypothesis(proposed.hypotheses[0]); await load(); setOpen(result.id); setSummary(await summarizeResearch(result)); } catch (e) { setError(errorText(e)); } finally { setRunning(false); } }
+  const [batch, setBatch] = useState<ResearchResult[]>([]);
+  async function runAssistant() {
+    setRunning(true); setError(""); setSummary(""); setBatch([]);
+    try {
+      const allowed = await fetchResearchAllowed();
+      const model = allowed.models.includes("xgboost") ? "xgboost" : allowed.models[0];
+      const proposed = await proposeHypothesis({ count: 3, question: "Find valuation approaches that beat a simple heuristic.", model, features: ["previous_value", "age_at_season_start"], baseline_options: ["median", "previous_value"], instruction: "Propose distinct ideas: each should test a different baseline heuristic or feature group." });
+      const results = await runHypothesisBatch(proposed.hypotheses);
+      setBatch(results); await load(); setOpen(results[0]?.id ?? null);
+      setSummary(await summarizeResearch({ results }));
+    } catch (e) { setError(errorText(e)); } finally { setRunning(false); }
+  }
   const results = report?.results ?? [];
-  return <section className="space-y-8"><div className="relative overflow-hidden rounded-[2rem] bg-forest p-7 text-white shadow-2xl shadow-forest/20 md:p-11"><div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime opacity-20 blur-3xl" /><div className="relative max-w-3xl"><div className="mb-8 flex items-center gap-3 text-xs font-bold uppercase tracking-[.18em] text-lime"><span className="pulse-dot h-2 w-2 rounded-full bg-lime" /> Research studio</div><p className="eyebrow !text-lime/70">AI research lead</p><h1 className="mt-3 max-w-2xl text-white">Turn a question into evidence.</h1><p className="mt-5 max-w-xl text-base leading-7 text-white/70">Ask the assistant to propose a valuation hypothesis, run it against unseen seasons, and explain whether the result is real, lucky, or inconclusive.</p><div className="mt-8 flex flex-wrap items-center gap-4"><button onClick={runAssistant} disabled={running} className="rounded-xl bg-lime px-5 py-3.5 font-bold text-forest shadow-lg shadow-black/10 hover:-translate-y-0.5">{running ? "Running experiment… (about a minute)" : "Ask the assistant to test a hypothesis"}</button></div></div></div>
+  return <section className="space-y-8"><div className="relative overflow-hidden rounded-[2rem] bg-forest p-7 text-white shadow-2xl shadow-forest/20 md:p-11"><div className="absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime opacity-20 blur-3xl" /><div className="relative max-w-3xl"><div className="mb-8 flex items-center gap-3 text-xs font-bold uppercase tracking-[.18em] text-lime"><span className="pulse-dot h-2 w-2 rounded-full bg-lime" /> Research studio</div><p className="eyebrow !text-lime/70">AI research lead</p><h1 className="mt-3 max-w-2xl text-white">Turn a question into evidence.</h1><p className="mt-5 max-w-xl text-base leading-7 text-white/70">Ask the assistant to propose several valuation hypotheses, test them together against unseen seasons, and explain which results are real, lucky, or inconclusive.</p><div className="mt-8 flex flex-wrap items-center gap-4"><button onClick={runAssistant} disabled={running} className="rounded-xl bg-lime px-5 py-3.5 font-bold text-forest shadow-lg shadow-black/10 hover:-translate-y-0.5">{running ? "Testing hypotheses…" : "Ask the assistant to test new hypotheses"}</button></div></div></div>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">{error}</p>}
+    {batch.length > 0 && <div className={card}><p className="eyebrow">Latest batch</p><h2 className="mt-1">{batch.length} hypotheses tested together</h2><ul className="mt-4 space-y-2 text-sm">{batch.map((result) => <li key={result.id} className="flex flex-wrap items-baseline gap-2"><span className={`rounded-full px-2 py-0.5 text-xs font-bold ${result.verdict === "real" ? "bg-mint text-forest" : result.verdict === "lucky" ? "bg-[#fff0c7] text-[#815b00]" : "bg-paper text-muted"}`}>{result.verdict}</span><button className="font-bold text-forest underline" onClick={() => setOpen(result.id)}>{result.id}</button><span className="text-muted">{result.question}</span></li>)}</ul></div>}
     {summary && <div className={`${card} border-lime/50 bg-[#f7fbe9]`}><p className="eyebrow">Assistant readout</p><h2 className="mt-1">What the evidence says</h2><div className="mt-4 max-w-3xl"><AssistantSummary text={summary} /></div></div>}
     {report?.error_findings?.length ? <div className={card}><p className="eyebrow">Error analysis</p><h2 className="mt-1">Where the best model goes wrong</h2><ul className="mt-4 list-disc space-y-2 pl-5 text-sm">{report.error_findings.map((finding) => <li key={finding.text}>{finding.text}</li>)}</ul></div> : null}
     <div><div className="mb-4 flex items-end justify-between gap-4"><div><p className="eyebrow">Research archive</p><h2 className="mt-1 text-2xl">Evidence ledger</h2></div><span className="text-sm text-muted">{report ? `${results.length} hypotheses` : "Loading…"}</span></div>

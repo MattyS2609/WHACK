@@ -29,10 +29,10 @@ Follows [`project_plan3.md`](project_plan3.md). Work happens on `main`, one mile
 
 ## Milestone 2: several hypotheses per request
 
-- [ ] **2.1 Batch runner.** `research.run.run_batch(hypotheses)` validates and runs several hypotheses at once. It saves them, then applies one Holm correction to the whole report.
-- [ ] **2.2 Batch endpoint.** `POST /research/run-batch` with `{"hypotheses": [...]}` returns the judged results (at most 6 per batch).
-- [ ] **2.3 Several proposals.** `POST /assistant/hypotheses` takes `count` (default 3) and returns that many distinct proposals. Ollama is asked for a list. Offline, proposals come from a fixed pool of meaningful configurations not yet in the report.
-- [ ] **2.4 UI.** "Ask the assistant" proposes and tests a batch, then shows each result and a summary.
+- [x] **2.1 Batch runner.** `research.run.run_batch(hypotheses)` validates and runs several hypotheses at once. It saves them, then applies one Holm correction to the whole report.
+- [x] **2.2 Batch endpoint.** `POST /research/run-batch` with `{"hypotheses": [...]}` returns the judged results (at most 6 per batch).
+- [x] **2.3 Several proposals.** `POST /assistant/hypotheses` takes `count` (default 3) and returns that many distinct proposals. Ollama is asked for a list. Offline, proposals come from a fixed pool of meaningful configurations not yet in the report.
+- [x] **2.4 UI.** "Ask the assistant" proposes and tests a batch, then shows each result and a summary.
 
 **Accept:**
 - Tests for the batch runner, the endpoint and distinct proposals.
@@ -76,3 +76,9 @@ The results are recorded below as each milestone completes.
   - Shortlists for Arsenal FC (central midfield, centre-forward and centre-back) contain only players from those leagues. Kökçü, now at Beşiktaş, is excluded.
   - Destinations for player 592979: 127 clubs, all in those leagues.
 - **Rule:** a club's league is its latest season's league in `clubs.csv`. If the club table has no leagues, or describes none of the players' clubs, nothing is filtered. This keeps synthetic pipeline tests and the sample fixtures working.
+
+**Milestone 2 (done).**
+- `pytest`: 245 passed, including the assistant test that was already failing; it now checks that a proposal identical to its baseline is replaced. `next build` and `next lint` both clean.
+- **Real data, the UI flow with Ollama stopped:** `/assistant/hypotheses` with `count: 3` proposed 3 distinct hypotheses (the requested configuration, then current-season statistics, then performance trends). `/research/run-batch` tested all 3 in 1.8 seconds.
+- **Results:** all three were inconclusive. Each was worse than the previous valuation alone: by €47k (won 1/4 seasons), €128k (0/4) and €137k (0/4). That's consistent with H2.
+- The report went from 10 to 13 results under one Holm correction. The batch summary template lists every result's verdict.

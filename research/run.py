@@ -114,32 +114,59 @@ def run_submitted(raw_hypothesis: dict, training_path=config.TRAINING_PATH,
     Its p-value joins the Holm correction with every other hypothesis, so earlier
     verdicts can change. Returns the new hypothesis's judged result.
     """
-    hypothesis = normalize_hypothesis(raw_hypothesis, raw_hypothesis.get("submitted_by", "api"))
-    if hypothesis["id"] in {h["id"] for h in BUILTIN_HYPOTHESES}:
-        raise ValueError(f"{hypothesis['id']} is a built-in hypothesis; choose another id")
-    if hypothesis["id"] in {r["id"] for r in external_results()}:
-        raise ValueError("id already belongs to an external result")
+    return run_batch([raw_hypothesis], training_path, players_path, data)[0]
+
+
+def run_batch(raw_hypotheses: list[dict], training_path=config.TRAINING_PATH,
+              players_path=config.PLAYERS_PATH, data=None) -> list[dict]:
+    """Run several submitted hypotheses together and re-judge the whole report once.
+
+    Every hypothesis is validated before anything runs; one invalid hypothesis
+    rejects the batch (ValueError naming it). Experiments shared within the batch
+    run once. All results join a single Holm correction with the rest of the report.
+    Returns the batch's judged results, in order.
+    """
+    if not raw_hypotheses:
+        raise ValueError("Submit at least one hypothesis")
+    if len(raw_hypotheses) > config.MAX_BATCH:
+        raise ValueError(f"Submit at most {config.MAX_BATCH} hypotheses per batch")
+    reserved = {h["id"] for h in BUILTIN_HYPOTHESES} | {r["id"] for r in external_results()}
+    hypotheses = []
+    for raw in raw_hypotheses:
+        label = raw.get("id", "?") if isinstance(raw, dict) else "?"
+        try:
+            hypothesis = normalize_hypothesis(raw, raw.get("submitted_by", "api"))
+        except ValueError as error:
+            raise ValueError(f"{label}: {error}") from error
+        if hypothesis["id"] in reserved:
+            raise ValueError(f"{hypothesis['id']} is a built-in or external result id; choose another id")
+        if hypothesis["id"] in {h["id"] for h in hypotheses}:
+            raise ValueError(f"{hypothesis['id']} appears more than once in the batch")
+        hypotheses.append(hypothesis)
     if data is None:
         data = load_research_data(training_path, players_path)
     else:
         training_path = None
-    raw_results, runs = run_hypotheses([hypothesis], data)
+    raw_results, runs = run_hypotheses(hypotheses, data)
     records = [experiment_record(run, data) for run in runs.values()]
 
+    ids = {h["id"] for h in hypotheses}
     with _lock:
         config.SUBMITTED_DIR.mkdir(parents=True, exist_ok=True)
-        (config.SUBMITTED_DIR / f"{hypothesis['id']}.json").write_text(json.dumps(hypothesis, indent=2) + "\n")
+        for hypothesis in hypotheses:
+            (config.SUBMITTED_DIR / f"{hypothesis['id']}.json").write_text(json.dumps(hypothesis, indent=2) + "\n")
         for record in records:
             save_experiment(record)
         previous = load_report() or {}
-        others = [r for r in previous.get("results", []) if r["id"] != hypothesis["id"]]
+        others = [r for r in previous.get("results", []) if r["id"] not in ids]
         known = {e["id"]: e for e in previous.get("experiments", [])}
         for record in records:
             known[record["id"]] = record
         experiments = [_full_record(e) for e in known.values()]
         report = build_report(finalize(others + raw_results), experiments, _data_info(training_path, data))
         write_report(report)
-    return next(r for r in report["results"] if r["id"] == hypothesis["id"])
+    judged = {r["id"]: r for r in report["results"]}
+    return [judged[h["id"]] for h in hypotheses]
 
 
 def _full_record(summary: dict) -> dict:

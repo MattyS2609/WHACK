@@ -36,12 +36,14 @@ def _llm(data: dict[str, Any], label: str, *, json_response: bool = False) -> st
     )
     if json_response:
         prompt += (
-            "\nReturn only one JSON object with exactly these fields: "
+            "\nReturn only one JSON object with one field, hypotheses: an array of as many distinct "
+            "hypotheses as the request's count. Each has exactly these fields: "
             'question (string), baseline_model (string), baseline_features (array of strings), '
             'challenger_model (string), and challenger_features (array of strings). '
             "Choose a meaningful baseline heuristic from the supplied baseline options. "
             "Do not default to previous_value unless it is the most appropriate comparison. "
-            "Choose a challenger that tests a distinct, plausible idea. Do not use markdown or explanatory text."
+            "Each challenger must test a different, plausible idea, and must not repeat the already_tested list. "
+            "Do not use markdown or explanatory text."
         )
     try:
         request = {
@@ -77,7 +79,15 @@ def _money(value: Any) -> str:
 
 def _template(data: dict[str, Any], label: str) -> str:
     """Offline text that restates only supplied numbers; opinions are generic and number-free."""
-    if "verdict" in data and "explanation" in data:
+    if isinstance(data.get("results"), list) and data["results"]:
+        results = [r for r in data["results"] if isinstance(r, dict)]
+        counts = {v: sum(r.get("verdict") == v for r in results) for v in ("real", "lucky", "inconclusive")}
+        measured = [f"{len(results)} hypotheses tested: {counts['real']} real, {counts['lucky']} lucky, "
+                    f"{counts['inconclusive']} inconclusive."]
+        measured += [f"{r.get('id', '?')} ({r.get('verdict', '?')}): {r.get('explanation', '')}" for r in results]
+        opinion = ("Act on the real results; treat lucky or inconclusive ones as ideas that need more "
+                   "seasons of evidence.")
+    elif "verdict" in data and "explanation" in data:
         measured = [f"{data.get('id', 'Result')}: {data.get('question', '')}".strip(),
                     f"Verdict: {data['verdict']}.", str(data["explanation"])]
         opinion = ("Treat a 'real' verdict as evidence worth acting on, and a 'lucky' or 'inconclusive' "
@@ -148,42 +158,99 @@ def _parse_json(text: str) -> dict[str, Any]:
     return value
 
 
-@router.post("/hypotheses")
-def hypotheses(payload: Payload) -> dict[str, Any]:
-    config = payload.data
-    allowed = _allowed()
-    try:
-        proposal = _parse_json(_llm({
-            "request": config,
-            "allowed_models": allowed["models"],
-            "allowed_features": allowed["features"],
-        }, "research hypothesis as JSON", json_response=True))
-        source = "ollama"
-    except LLMUnavailable:
-        # Offline: test the configuration the user asked about, validated below like any proposal.
-        proposal = {"question": config.get("question"), "baseline_model": "previous_value",
-                    "baseline_features": ["previous_value"], "challenger_model": config.get("model") or "xgboost",
-                    "challenger_features": config.get("features") or ["previous_value", "age_at_season_start"]}
-        source = "template"
-    baseline_model = proposal.get("baseline_model")
-    baseline_features = proposal.get("baseline_features")
-    if baseline_model is None:
-        baseline_model = "median" if source == "ollama" else "previous_value"
-        baseline_features = []
-    baseline_features = baseline_features or []
-    challenger_model = proposal.get("challenger_model", proposal.get("model", "xgboost"))
-    challenger_features = proposal.get("challenger_features", proposal.get("features", ["previous_value", "age_at_season_start"]))
-    if baseline_model not in allowed["models"] or not isinstance(baseline_features, list) or not set(baseline_features).issubset(allowed["features"]):
-        raise HTTPException(status_code=422, detail="Hypothesis uses a model or feature outside the allowed research set")
-    if challenger_model not in allowed["models"] or not isinstance(challenger_features, list) or not set(challenger_features).issubset(allowed["features"]):
-        raise HTTPException(status_code=422, detail="Hypothesis uses a model or feature outside the allowed research set")
+# Offline proposals: meaningful questions, tried in order, skipping any already tested.
+OFFLINE_POOL = [
+    ("Does age add to the previous valuation?", "previous_value", [], "xgboost",
+     ["previous_value", "age_at_season_start"]),
+    ("Do current-season minutes, goals and assists add to the previous valuation?", "previous_value", [], "xgboost",
+     ["previous_value", "minutes_played", "goals", "assists"]),
+    ("Do season-on-season performance trends add to the previous valuation?", "previous_value", [], "xgboost",
+     ["previous_value", "minutes_change", "goals_change", "assists_change"]),
+    ("Does how old the last valuation is change its usefulness?", "previous_value", [], "xgboost",
+     ["previous_value", "previous_valuation_age_days"]),
+    ("Does the league a player plays in add to the previous valuation?", "previous_value", [], "xgboost",
+     ["previous_value", "historical_domestic_competition_id"]),
+    ("Do performance statistics alone beat the median heuristic?", "median", [], "xgboost",
+     ["age_at_season_start", "minutes_played", "goals", "assists"]),
+    ("Does Random Forest make better use of age and minutes than the previous valuation alone?", "previous_value", [],
+     "random_forest", ["previous_value", "age_at_season_start", "minutes_played"]),
+]
+DEFAULT_COUNT, MAX_COUNT = 3, research_config.MAX_BATCH
+
+
+def _proposal(question, baseline_model, baseline_features, challenger_model, challenger_features) -> dict | None:
+    """A validated hypothesis, or None if it breaks the research engine's rules or changes nothing."""
+    from research.hypotheses import normalize_hypothesis
+
+    if not isinstance(challenger_features, list) or not isinstance(baseline_features or [], list):
+        return None
     hypothesis = {
-        "id": _hypothesis_id(baseline_model, challenger_model, challenger_features),
-        "question": str(proposal.get("question") or "Does this configuration improve MAE?"),
-        "baseline": {"model": baseline_model, "features": baseline_features},
-        "challenger": {"model": challenger_model, "features": challenger_features},
+        "id": _hypothesis_id(str(baseline_model), str(challenger_model), [str(f) for f in challenger_features]),
+        "question": str(question or "Does this configuration improve MAE?"),
+        "baseline": {"model": baseline_model, "features": list(baseline_features or [])},
+        "challenger": {"model": challenger_model, "features": list(challenger_features)},
         "submitted_by": "assistant",
     }
-    if baseline_model == challenger_model and baseline_features == challenger_features:
-        raise HTTPException(status_code=422, detail="The assistant proposed no change from the baseline")
-    return {"source": source, "hypotheses": [hypothesis]}
+    try:
+        normalize_hypothesis(hypothesis, "assistant")
+    except ValueError:
+        return None
+    return hypothesis
+
+
+def _from_model(item: dict) -> dict | None:
+    if not isinstance(item, dict):
+        return None
+    baseline_model = item.get("baseline_model") or "median"
+    return _proposal(item.get("question"), baseline_model, item.get("baseline_features") or [],
+                     item.get("challenger_model", item.get("model")), item.get("challenger_features", item.get("features")))
+
+
+def _tested_ids() -> set[str]:
+    from research.report import load_report
+
+    report = load_report() or {}
+    return {r["id"] for r in report.get("results", [])}
+
+
+@router.post("/hypotheses")
+def hypotheses(payload: Payload) -> dict[str, Any]:
+    """Propose `count` (default 3, at most 6) distinct, valid hypotheses not already in the report.
+
+    Ollama proposes first; anything invalid, identical to its baseline, repeated or
+    already tested is dropped, and the shortfall is filled with the requested
+    configuration and then the offline pool. `source` says whether Ollama contributed.
+    """
+    config = payload.data
+    count = config.get("count", DEFAULT_COUNT)
+    if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= MAX_COUNT:
+        raise HTTPException(status_code=422, detail=f"count must be between 1 and {MAX_COUNT}")
+    allowed = _allowed()
+    tested = _tested_ids()
+    try:
+        reply = _parse_json(_llm({
+            "request": config, "count": count, "already_tested": sorted(tested),
+            "allowed_models": allowed["models"], "allowed_features": allowed["features"],
+        }, "research hypotheses as JSON", json_response=True))
+        suggested = [_from_model(item) for item in (reply.get("hypotheses") or [reply])]
+        source = "ollama"
+    except LLMUnavailable:
+        suggested, source = [], "template"
+    requested = _proposal(config.get("question"), "previous_value", [], config.get("model"), config.get("features")) \
+        if config.get("model") else None
+    pool = [_proposal(*item) for item in OFFLINE_POOL]
+
+    chosen, seen = [], set()
+    for candidate in [*suggested, requested, *pool]:
+        if candidate is None or candidate["id"] in seen or candidate["id"] in tested:
+            continue
+        key = json.dumps([candidate["baseline"], candidate["challenger"]], sort_keys=True)
+        if key in seen:
+            continue
+        seen.update({candidate["id"], key})
+        chosen.append(candidate)
+        if len(chosen) == count:
+            break
+    if not chosen:
+        raise HTTPException(status_code=422, detail="Every candidate hypothesis has already been tested")
+    return {"source": source, "hypotheses": chosen}

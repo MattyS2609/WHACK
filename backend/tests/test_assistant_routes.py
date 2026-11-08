@@ -64,3 +64,12 @@ def test_summary_uses_ollama_when_available(monkeypatch):
     body = TestClient(app).post("/assistant/summary", json={"data": RESULT}).json()
 
     assert body == {"text": "Model text", "source": "ollama"}
+
+
+def test_batch_summary_template_lists_every_result(offline):
+    second = {**RESULT, "id": "A2", "verdict": "lucky", "explanation": "Lucky: looked better, but CI crosses zero."}
+
+    text = offline.post("/assistant/summary", json={"data": {"results": [RESULT, second]}}).json()["text"]
+
+    assert "R1-forecast" in text and "A2" in text and second["explanation"] in text
+    assert "1 real, 1 lucky, 0 inconclusive" in text
