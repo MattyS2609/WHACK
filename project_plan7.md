@@ -22,8 +22,8 @@ The backend audit on real data found no other faults:
 
 ## Objective 1: shortlists render (C1)
 
-- [ ] `lib/recruitment.ts` `toRecommendation(raw)` maps a recommendation, including `player_name`, the score breakdown, strengths and weaknesses. `fetchRecommendations` uses it.
-- [ ] Unit tests (`npm test`) cover the real response shape and missing optional fields.
+- [x] `lib/recruitment.ts` `toRecommendation(raw)` maps a recommendation, including `player_name`, the score breakdown, strengths and weaknesses. `fetchRecommendations` uses it.
+- [x] Unit tests (`npm test`) cover the real response shape and missing optional fields.
 
 ## Objective 2: invalid briefs are explained (C2, C3)
 
@@ -44,3 +44,9 @@ The backend audit on real data found no other faults:
 ## Results
 
 The results are recorded below as each objective completes.
+
+**Objective 1 (done).**
+- **Cause confirmed on real data:** a real `POST /recommendations` item has no `name` field (it's `undefined`), and `toPlayer` called `.split` on it.
+- **Fix:** `lib/recruitment.ts` `toRecommendation` maps the real shape, including `player_name` and the score breakdown, and turns missing optional fields into null or empty. `fetchRecommendations` now takes a `Brief` (budget in € millions) and returns `Recommendation[]`. The shared `toPlayer` is unchanged.
+- **Tests:** `npm test` (new) passes 4 tests, run with the project's own TypeScript and `node --test`, with no new dependencies. A real Arsenal FC centre-forward shortlist maps all 10 players, led by Ayase Ueda (score 80).
+- `next build` and `next lint` are clean, and the `page.tsx` changes are only in `Recruitment` and its imports.

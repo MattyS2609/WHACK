@@ -51,6 +51,8 @@ export type RecruitmentRequest = {
 };
 
 export type { ResearchResult, ResearchReport } from "@/components/ResearchDetail";
+export type { Brief, Recommendation } from "./recruitment";
+import { toRecommendation, toRequestBody, type Brief, type Recommendation } from "./recruitment";
 import type { ResearchReport, ResearchResult } from "@/components/ResearchDetail";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -111,9 +113,10 @@ export async function fetchClubNeeds(club: string): Promise<{ needs: string[]; p
   return request(`/clubs/${encodeURIComponent(club)}/needs`);
 }
 
-export async function fetchRecommendations(input: RecruitmentRequest): Promise<Player[]> {
-  const body = await request<any>("/recommendations", { method: "POST", body: JSON.stringify({ club: input.club, position: input.position, budget: input.budget, max_age: input.maxAge, preferred_attributes: input.attributes }) });
-  return (body.recommendations ?? []).map(toPlayer);
+/** Ranked targets for a club's brief. Recommendations have their own shape (`player_name`, score breakdown). */
+export async function fetchRecommendations(brief: Brief): Promise<Recommendation[]> {
+  const body = await request<any>("/recommendations", { method: "POST", body: JSON.stringify(toRequestBody(brief)) });
+  return (body.recommendations ?? []).map(toRecommendation);
 }
 
 export async function analyseCustomPlayer(input: Record<string, unknown>): Promise<CustomAnalysis> {
