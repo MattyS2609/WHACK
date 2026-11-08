@@ -180,7 +180,17 @@ OFFLINE_POOL = [
      ["age_at_season_start", "minutes_played", "goals", "assists"]),
     ("Does Random Forest make better use of age and minutes than the previous valuation alone?", "previous_value", [],
      "random_forest", ["previous_value", "age_at_season_start", "minutes_played"]),
+    ("Can age and minutes played alone beat a basic median heuristic?", "median", [], "xgboost",
+     ["age_at_season_start", "minutes_played"]),
+    ("Can last season's minutes, goals and assists beat a basic median heuristic?", "median", [], "random_forest",
+     ["previous_season_minutes_played", "previous_season_goals", "previous_season_assists"]),
+    ("Can league and age alone beat a basic median heuristic?", "median", [], "xgboost",
+     ["historical_domestic_competition_id", "age_at_season_start"]),
+    ("Can season-on-season performance trends beat a basic median heuristic?", "median", [], "xgboost",
+     ["minutes_change", "goals_change", "assists_change", "age_at_season_start"]),
 ]
+PREVIOUS_VALUE_NAMES = {"previous_value", "previous_market_value_in_eur"}
+HEURISTIC = "median"
 DEFAULT_COUNT, MAX_COUNT = 3, research_config.MAX_BATCH
 
 
@@ -202,14 +212,6 @@ def _proposal(question, baseline_model, baseline_features, challenger_model, cha
     except ValueError:
         return None
     return hypothesis
-
-
-def _from_model(item: dict) -> dict | None:
-    if not isinstance(item, dict):
-        return None
-    baseline_model = item.get("baseline_model") or "median"
-    return _proposal(item.get("question"), baseline_model, item.get("baseline_features") or [],
-                     item.get("challenger_model", item.get("model")), item.get("challenger_features", item.get("features")))
 
 
 def _tested_ids() -> set[str]:
@@ -250,44 +252,83 @@ def _tested_configs() -> list[str]:
     return lines
 
 
+def _split(count: int) -> tuple[int, int]:
+    """(against previous valuation, against the basic heuristic): the larger half to the previous valuation."""
+    previous = (count + 1) // 2
+    return previous, count - previous
+
+
 def _hypothesis_prompt(count: int, allowed: dict[str, list[str]], request: dict[str, Any]) -> str:
-    models = "\n".join(f"- {name}: {MODEL_MEANINGS.get(name, name)}" for name in allowed["models"])
+    previous, heuristic = _split(count)
+    models = "\n".join(f"- {name}: {MODEL_MEANINGS.get(name, name)}" for name in ("xgboost", "random_forest")
+                       if name in allowed["models"])
     features = "\n".join(f"- {name}: {FEATURE_MEANINGS.get(name, name.replace('_', ' '))}" for name in allowed["features"])
     tested = "\n".join(f"- {line}" for line in _tested_configs()) or "- (none yet)"
     focus = f"\nThe user asked: {request['question']}" if request.get("question") else ""
     return (
         "You are a football valuation researcher. Propose new, testable hypotheses about predicting a "
-        "player's next market value. Each hypothesis compares a baseline with a challenger; the challenger "
-        f"is a learning model given a feature set that might beat the baseline.{focus}\n\n"
-        f"Return exactly {count} hypotheses. Each must differ from the others and from the already tested "
-        "ones below, and its challenger must use at least one feature. When the baseline is previous_value, "
-        "the challenger should include previous_value plus the feature being tested, so the test asks whether "
-        "that feature adds information.\n\n"
-        f"Models:\n{models}\n\nFeatures:\n{features}\n\nAlready tested (baseline -> challenger):\n{tested}\n\n"
-        "Example of one hypothesis: {\"question\": \"Does last season's goal tally add to the previous value?\", "
-        "\"baseline_model\": \"previous_value\", \"baseline_features\": [], \"challenger_model\": \"xgboost\", "
-        "\"challenger_features\": [\"previous_value\", \"previous_season_goals\"]}\n\n"
+        "player's next market value. Each hypothesis gives a learning model (the challenger) a feature set "
+        f"that might beat a baseline.{focus}\n\n"
+        f"Return two groups. Every hypothesis must differ from the others and from the already tested ones below.\n"
+        f"1. against_previous_value: exactly {previous}. The baseline predicts the player's last recorded value "
+        "unchanged. The challenger uses previous_value plus the feature(s) being tested, so the test asks whether "
+        "they add information to the last valuation.\n"
+        f"2. against_heuristic: exactly {heuristic}. The baseline is a basic heuristic that always predicts the "
+        "typical (median) value. The challenger must NOT use the previous value; it tests whether statistics "
+        "alone (performance, age, minutes, trends or league) carry information about value.\n\n"
+        f"Challenger models:\n{models}\n\nFeatures:\n{features}\n\n"
+        f"Already tested (baseline -> challenger):\n{tested}\n\n"
+        "Example: {\"against_previous_value\": [{\"question\": \"Does last season's goal tally add to the "
+        "previous value?\", \"challenger_model\": \"xgboost\", \"challenger_features\": [\"previous_value\", "
+        "\"previous_season_goals\"]}], \"against_heuristic\": [{\"question\": \"Can minutes and age alone beat "
+        "a basic median heuristic?\", \"challenger_model\": \"random_forest\", \"challenger_features\": "
+        "[\"minutes_played\", \"age_at_season_start\"]}]}\n\n"
         "Write each question as one plain-English sentence."
     )
 
 
 def _hypothesis_schema(count: int, allowed: dict[str, list[str]]) -> dict:
-    """JSON schema for Ollama: models and features can only be the allowed names."""
-    features = {"type": "array", "items": {"type": "string", "enum": allowed["features"]}}
-    item = {"type": "object", "properties": {
-        "question": {"type": "string"},
-        "baseline_model": {"type": "string", "enum": allowed["models"]}, "baseline_features": features,
-        "challenger_model": {"type": "string", "enum": allowed["models"]}, "challenger_features": features,
-    }, "required": ["question", "baseline_model", "baseline_features", "challenger_model", "challenger_features"]}
-    return {"type": "object", "properties": {"hypotheses": {"type": "array", "items": item,
-            "minItems": count, "maxItems": count}}, "required": ["hypotheses"]}
+    """JSON schema for Ollama: two groups of fixed size; models and features only from the allowed names.
+
+    Heuristic-group challengers cannot use the previous value at all.
+    """
+    previous, heuristic = _split(count)
+    learners = [m for m in allowed["models"] if m in ("xgboost", "random_forest")]
+
+    def group(size: int, features: list[str]) -> dict:
+        item = {"type": "object", "properties": {
+            "question": {"type": "string"},
+            "challenger_model": {"type": "string", "enum": learners},
+            "challenger_features": {"type": "array", "items": {"type": "string", "enum": features}, "minItems": 1},
+        }, "required": ["question", "challenger_model", "challenger_features"]}
+        return {"type": "array", "items": item, "minItems": size, "maxItems": size}
+
+    statistics_only = [f for f in allowed["features"] if f not in PREVIOUS_VALUE_NAMES]
+    return {"type": "object", "properties": {
+        "against_previous_value": group(previous, allowed["features"]),
+        "against_heuristic": group(heuristic, statistics_only),
+    }, "required": ["against_previous_value", "against_heuristic"]}
+
+
+def _from_group(item: dict, baseline: str) -> dict | None:
+    """A proposal from one group item, with the group's fixed baseline."""
+    if not isinstance(item, dict) or not isinstance(item.get("challenger_features"), list):
+        return None
+    features = [str(f) for f in item["challenger_features"]]
+    if baseline == "previous_value" and not PREVIOUS_VALUE_NAMES & set(features):
+        features = ["previous_value", *features]  # the test is whether the feature adds to the previous value
+    if baseline == HEURISTIC and PREVIOUS_VALUE_NAMES & set(features):
+        return None
+    return _proposal(item.get("question"), baseline, [], item.get("challenger_model"), features)
 
 
 @router.post("/hypotheses")
 def hypotheses(payload: Payload) -> dict[str, Any]:
     """Propose `count` (default 3, at most 6) distinct, valid hypotheses not already in the report.
 
-    Ollama proposes first; anything invalid, identical to its baseline, repeated or
+    A batch mixes two baselines: the larger half against the previous valuation (does a
+    feature add to it?) and the rest against the basic median heuristic (do statistics
+    alone carry value information?). Ollama proposes first; anything invalid, identical to its baseline, repeated or
     already tested is dropped, and the shortfall is filled with the requested
     configuration and then the offline pool. `source` is "ollama" only when at least one
     of Ollama's own proposals is used; `from_model` counts them.
@@ -302,27 +343,39 @@ def hypotheses(payload: Payload) -> dict[str, Any]:
         reply = _parse_json(_llm(config, "research hypotheses as JSON", json_response=True,
                                  prompt=_hypothesis_prompt(count, allowed, config),
                                  schema=_hypothesis_schema(count, allowed)))
-        items = reply.get("hypotheses")
-        suggested = [_from_model(item) for item in items] if isinstance(items, list) else []
+        groups = {name: reply.get(name) if isinstance(reply.get(name), list) else []
+                  for name in ("against_previous_value", "against_heuristic")}
+        suggested = ([_from_group(item, "previous_value") for item in groups["against_previous_value"]]
+                     + [_from_group(item, HEURISTIC) for item in groups["against_heuristic"]])
     except LLMUnavailable:
         suggested = []
     requested = _proposal(config.get("question"), "previous_value", [], config.get("model"), config.get("features")) \
         if config.get("model") else None
     pool = [_proposal(*item) for item in OFFLINE_POOL]
-
-    chosen, seen, from_model = [], set(), 0
     model_ids = {c["id"] for c in suggested if c}
-    for candidate in [*suggested, requested, *pool]:
-        if candidate is None or candidate["id"] in seen or candidate["id"] in tested:
-            continue
-        key = json.dumps([candidate["baseline"], candidate["challenger"]], sort_keys=True)
-        if key in seen:
-            continue
-        seen.update({candidate["id"], key})
-        chosen.append(candidate)
-        from_model += candidate["id"] in model_ids
-        if len(chosen) == count:
-            break
+
+    # Fill each baseline group in order (Ollama first, then the requested configuration, then the
+    # offline pool); if one group runs short, the other makes up the count.
+    candidates = [c for c in [*suggested, requested, *pool] if c is not None and c["id"] not in tested]
+    by_group = {"previous_value": [c for c in candidates if c["baseline"]["model"] == "previous_value"],
+                HEURISTIC: [c for c in candidates if c["baseline"]["model"] == HEURISTIC]}
+    chosen, seen = [], set()
+
+    def take(group: list[dict], limit: int) -> None:
+        for candidate in group:
+            if len(chosen) >= limit:
+                return
+            key = json.dumps([candidate["baseline"], candidate["challenger"]], sort_keys=True)
+            if candidate["id"] in seen or key in seen:
+                continue
+            seen.update({candidate["id"], key})
+            chosen.append(candidate)
+
+    previous, heuristic = _split(count)
+    take(by_group["previous_value"], previous)
+    take(by_group[HEURISTIC], previous + heuristic)
+    take(by_group["previous_value"] + by_group[HEURISTIC] + candidates, count)
+    from_model = sum(c["id"] in model_ids for c in chosen)
     if not chosen:
         raise HTTPException(status_code=422, detail="Every candidate hypothesis has already been tested")
     return {"source": "ollama" if from_model else "template", "from_model": from_model, "hypotheses": chosen}

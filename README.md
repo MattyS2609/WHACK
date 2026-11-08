@@ -77,7 +77,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 2. **Player valuation:** search for a player (accents optional) to see their predicted value and the model behind it, their season-by-season trajectory, a 1–3 season forecast with confidence, and destinations for the next three windows.
 3. **Club recruitment:** choose a club from the project's leagues (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie) to see squad needs. Pick a position to get a ranked shortlist, drawn only from those leagues, with market value and forecast growth.
 4. **Custom analysis:** enter a player who isn't in the data to get a value estimate, forecast and destinations. Add a previous market value if known; without one, a labelled statistics-only model is used.
-5. **Assistant:** ask it to test new hypotheses. It proposes three distinct, untested hypotheses (Ollama, or an offline pool of research questions), tests them together, then tries to combine the best "real" hypotheses into a stronger one. It summarises every result. A batch takes a few seconds.
+5. **Assistant:** ask it to test new hypotheses. It proposes three distinct, untested hypotheses (Ollama, or an offline pool of research questions): two that ask whether a feature adds to the previous valuation, and one that asks whether statistics alone beat a basic median heuristic. It tests them together, then tries to combine the best "real" hypotheses into a stronger one. It summarises every result. A batch takes a few seconds.
 
 ### Backend integration
 
