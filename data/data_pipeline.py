@@ -16,9 +16,9 @@ from zipfile import ZipFile
 import pandas as pd
 
 if __package__:
-    from .contracts import VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
+    from .contracts import CONTEXT_COMPETITIONS, DOMESTIC_LEAGUES, VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
 else:  # Support the existing direct-script command.
-    from contracts import VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
+    from contracts import CONTEXT_COMPETITIONS, DOMESTIC_LEAGUES, VALUATION_FEATURES, VALUATION_TARGET, CURRENCY
 
 # Published archive host from the upstream README; keep its complete account ID.
 DATA_BASE_URL = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data"
@@ -28,7 +28,7 @@ TABLES = (
     "player_valuations", "club_games", "game_events", "game_lineups",
     "transfers", "countries", "national_teams",
 )
-ALLOWED_COMPETITIONS = {"L1", "ES1", "GB1", "FR1", "NL1", "PO1", "CL", "EL", "USC", "FIWC", "EURO"}
+ALLOWED_COMPETITIONS = set(DOMESTIC_LEAGUES) | set(CONTEXT_COMPETITIONS)
 KNOCKOUT_COMPETITIONS = {"FIWC", "EURO"}
 
 

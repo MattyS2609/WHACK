@@ -25,10 +25,10 @@ RECENT_SEASONS = 2
 
 CURRENCY = "EUR"
 
-# Club recruitment covers the six domestic leagues in the brief (ADR 0001); Serie A is not in the data.
-from valuation.features import DOMESTIC_COMPETITIONS  # noqa: E402
+# Club recruitment covers the project's six domestic leagues (ADR 0002): the top five plus the Eredivisie.
+from data.contracts import DOMESTIC_LEAGUES  # noqa: E402
 
-LEAGUES = tuple(sorted(DOMESTIC_COMPETITIONS))
+LEAGUES = tuple(sorted(DOMESTIC_LEAGUES))
 
 # Transfermarkt sub_position labels. Agree this list with Developers 1 and 4.
 POSITIONS = [

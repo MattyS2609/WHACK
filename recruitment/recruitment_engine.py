@@ -66,7 +66,7 @@ def recommend_players(
     if players is None:
         players = load_players()
 
-    # Only players at clubs in the six domestic leagues; `clubs` defaults to the club table.
+    # Only players at clubs in the project's six leagues (config.LEAGUES); `clubs` defaults to the club table.
     current = in_scope_players(current_players(players), load_clubs() if clubs is None else clubs)
     position_pool = current[current[COL["position"]] == requirements["position"]]
     candidates = filter_candidates(current, requirements)

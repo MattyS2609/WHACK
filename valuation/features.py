@@ -12,4 +12,6 @@ OPTIONAL_INPUTS = OPTIONAL_NUMERIC_FEATURES + CATEGORICAL_FEATURES + (
     "previous_valuation_date", "feature_cutoff_date",
 )
 # This is competition identity, not a manually invented league-difficulty rating.
-DOMESTIC_COMPETITIONS = {"L1", "ES1", "GB1", "FR1", "NL1", "PO1"}
+from data.contracts import DOMESTIC_LEAGUES  # noqa: E402
+
+DOMESTIC_COMPETITIONS = set(DOMESTIC_LEAGUES)

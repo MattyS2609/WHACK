@@ -18,7 +18,7 @@ SCOPED = _clubs((1, "Northbridge FC", "GB1", 2024), (2, "Southport United", "GB1
 
 
 def test_the_six_leagues_come_from_one_definition():
-    assert set(config.LEAGUES) == {"GB1", "ES1", "L1", "FR1", "NL1", "PO1"}
+    assert set(config.LEAGUES) == {"GB1", "ES1", "IT1", "L1", "FR1", "NL1"}
 
 
 def test_a_clubs_league_is_its_latest_seasons_league():

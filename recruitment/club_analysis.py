@@ -57,7 +57,7 @@ def analyse_club(club: str, players: pd.DataFrame | None = None) -> dict:
 
 
 def list_clubs(players: pd.DataFrame | None = None, clubs: pd.DataFrame | None = None) -> list[str]:
-    """Clubs available to select (for GET /clubs), sorted: current clubs in the six domestic leagues."""
+    """Clubs available to select (for GET /clubs), sorted: current clubs in the project's six leagues."""
     from recruitment.scope import in_scope_players, load_clubs
 
     current = current_players(load_players() if players is None else players)

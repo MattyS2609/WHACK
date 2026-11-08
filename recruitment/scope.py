@@ -1,4 +1,5 @@
-"""Which clubs and players club recruitment covers: the six domestic leagues in the brief.
+"""Which clubs and players club recruitment covers: the project's six domestic leagues
+(Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie; config.LEAGUES).
 
 A club's league is its latest season's league in Developer 1's club table
 (`data/processed/clubs.csv`). Players count when their current club is in scope.
