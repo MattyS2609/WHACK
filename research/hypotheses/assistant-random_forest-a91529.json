@@ -1,0 +1,40 @@
+{
+  "id": "assistant-random_forest-a91529",
+  "question": "Can last season's minutes, goals and assists beat a basic median heuristic?",
+  "baseline": {
+    "model": "median",
+    "features": [],
+    "hyperparameters": {},
+    "position_specific": false,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "challenger": {
+    "model": "random_forest",
+    "features": [
+      "previous_season_minutes_played",
+      "previous_season_goals",
+      "previous_season_assists"
+    ],
+    "hyperparameters": {
+      "log_target": false,
+      "min_samples_leaf": 2,
+      "n_estimators": 100
+    },
+    "position_specific": false,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "metric": "mae",
+  "submitted_by": "assistant"
+}

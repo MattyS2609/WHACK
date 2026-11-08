@@ -1,0 +1,40 @@
+{
+  "id": "assistant-xgboost-669191",
+  "question": "Can league and age alone beat a basic median heuristic?",
+  "baseline": {
+    "model": "median",
+    "features": [],
+    "hyperparameters": {},
+    "position_specific": false,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "challenger": {
+    "model": "xgboost",
+    "features": [
+      "age_at_season_start",
+      "historical_domestic_competition_id"
+    ],
+    "hyperparameters": {
+      "learning_rate": 0.05,
+      "log_target": false,
+      "max_depth": 4,
+      "n_estimators": 100
+    },
+    "position_specific": false,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "metric": "mae",
+  "submitted_by": "assistant"
+}
