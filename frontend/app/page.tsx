@@ -54,8 +54,8 @@ function PositionSelect({ name, value, onChange, positions }: { name?: string; v
   </select>;
 }
 
-function PlayerCard({ player, onSelect }: { player: Player; onSelect: () => void }) {
-  return <button onClick={onSelect} className={`${card} w-full text-left transition hover:-translate-y-0.5 hover:shadow-md`}>
+function PlayerCard({ player, onSelect, selected = false }: { player: Player; onSelect: () => void; selected?: boolean }) {
+  return <button onClick={onSelect} aria-pressed={selected} className={`${card} w-full text-left transition hover:-translate-y-0.5 hover:shadow-md ${selected ? "border-forest ring-2 ring-forest/30" : ""}`}>
     <p className="font-bold">{player.name}</p><p className="text-sm text-muted">{player.position} · {player.club}</p>
     <div className="mt-5 grid grid-cols-2 gap-3 text-sm"><div><p className="text-xs text-muted">Predicted value</p><p className="font-bold"><Money value={player.predictedValue} /></p></div><div><p className="text-xs text-muted">Age</p><p className="font-bold">{player.age}</p></div></div>
   </button>;
@@ -89,27 +89,55 @@ function WindowTabs({ window, setWindow }: { window: number; setWindow: (value: 
   return <div role="tablist" aria-label="Transfer window" className="flex flex-wrap gap-2">{labels.map((label, item) => <button key={label} role="tab" aria-selected={window === item} onClick={() => setWindow(item)} className={`rounded-lg px-3 py-2 text-sm ${window === item ? "bg-forest text-white" : "bg-paper"}`}>{label}</button>)}</div>;
 }
 
+/** `value`, updated only after it has stopped changing for `delay` ms. */
+function useDebounced<T>(value: T, delay = 250): T {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => { const timer = setTimeout(() => setSettled(value), delay); return () => clearTimeout(timer); }, [value, delay]);
+  return settled;
+}
+
 function Valuation({ player, setPlayer }: { player: Player | null; setPlayer: (player: Player) => void }) {
   const [query, setQuery] = useState(""); const [players, setPlayers] = useState<Player[]>([]);
   const [forecast, setForecast] = useState<ForecastResult | null>(null); const [destinations, setDestinations] = useState<DestinationWindow | null>(null);
-  const [window, setWindow] = useState(0); const [error, setError] = useState(""); const [searching, setSearching] = useState(false);
-  useEffect(() => { setSearching(true); searchPlayers(query).then(setPlayers).catch((e) => setError(errorText(e))).finally(() => setSearching(false)); }, [query]);
+  const [window, setWindow] = useState(0); const [error, setError] = useState(""); const [searching, setSearching] = useState(true);
+  const search = useDebounced(query.trim());
+  // Each effect ignores responses that arrive after its inputs have changed (the cleanup sets `stale`),
+  // so a slow, older request can never overwrite the latest search or the selected player.
+  useEffect(() => {
+    let stale = false; setSearching(true); setError("");
+    searchPlayers(search).then((found) => { if (!stale) setPlayers(found); })
+      .catch((e) => { if (!stale) setError(errorText(e)); })
+      .finally(() => { if (!stale) setSearching(false); });
+    return () => { stale = true; };
+  }, [search]);
   const playerId = player?.id;
   useEffect(() => {
     if (!playerId) return;
-    setError(""); setForecast(null);
+    let stale = false; setError(""); setForecast(null);
     Promise.all([getPlayer(playerId), fetchForecast(playerId)])
-      .then(([profile, next]) => { setPlayer({ ...profile, forecasts: next.forecasts }); setForecast(next); })
-      .catch((e) => setError(errorText(e)));
+      .then(([profile, next]) => { if (!stale) { setPlayer({ ...profile, forecasts: next.forecasts }); setForecast(next); } })
+      .catch((e) => { if (!stale) setError(errorText(e)); });
+    return () => { stale = true; };
   }, [playerId, setPlayer]);
   useEffect(() => {
     if (!playerId) return;
-    setDestinations(null);
-    fetchDestinations(playerId, window).then(setDestinations).catch((e) => setError(errorText(e)));
+    let stale = false; setDestinations(null);
+    fetchDestinations(playerId, window).then((next) => { if (!stale) setDestinations(next); })
+      .catch((e) => { if (!stale) setError(errorText(e)); });
+    return () => { stale = true; };
   }, [playerId, window]);
-  return <section><div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="eyebrow">Player valuation</p><h1>Know the value behind the name.</h1></div><input aria-label="Search players" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search players..." className="rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-forest" /></div>
+  const pending = searching || search !== query.trim();
+  const caption = search
+    ? `${players.length === 50 ? "Top 50" : players.length} ${players.length === 1 ? "player" : "players"} matching “${search}”, best name match first`
+    : "The 50 most valuable players at clubs in the six leagues";
+  return <section><div className="mb-6 flex flex-col justify-between gap-4 md:flex-row md:items-end"><div><p className="eyebrow">Player valuation</p><h1>Know the value behind the name.</h1></div>
+    <div className="flex gap-2"><input type="search" aria-label="Search players by name" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search players, e.g. Saka" className="w-full rounded-xl border border-line bg-white px-4 py-3 outline-none focus:border-forest md:w-72" />{query && <button type="button" onClick={() => setQuery("")} className="rounded-xl border border-line bg-white px-3 text-sm text-muted hover:text-forest">Clear</button>}</div></div>
     {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
-    <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><div className="space-y-3">{players.map((item) => <PlayerCard key={item.id} player={item} onSelect={() => setPlayer(item)} />)}{!players.length && <p className="text-muted">{searching ? "Searching…" : "No players found."}</p>}</div>
+    <div className="grid gap-5 lg:grid-cols-[320px_1fr]"><div className="space-y-3">
+      <p className="text-xs text-muted" aria-live="polite">{pending ? "Searching…" : caption}</p>
+      {players.map((item) => <PlayerCard key={item.id} player={item} selected={item.id === playerId} onSelect={() => setPlayer(item)} />)}
+      {!pending && !players.length && <p className="text-muted">No players at clubs in the six leagues match “{search}”.</p>}
+    </div>
       {player ? <div className="space-y-5">
         <div className={card}><p className="eyebrow">Selected profile</p><h2>{player.name}</h2><p className="mt-1 text-muted">{player.age} · {player.position} · {player.club} · {player.league}</p>
           <div className="mt-6 grid gap-4 sm:grid-cols-4"><Metric label="Predicted value" value={<Money value={player.predictedValue} />} /><Metric label="Error band (validation)" value={band(player)} /><Metric label="Current market value" value={<Money value={player.value} />} /><Metric label="Model" value={modelLabel(player.model)} /></div>
@@ -117,12 +145,12 @@ function Valuation({ player, setPlayer }: { player: Player | null; setPlayer: (p
         </div>
         <div className={card}><h3>Performance and valuation trajectory</h3>{player.seasonStats.length ? <div className="mt-4 overflow-x-auto"><table className="w-full text-left text-sm"><caption className="sr-only">Season-by-season statistics</caption>
           <thead><tr><th scope="col" className="py-2">Season</th><th scope="col">Minutes</th><th scope="col">Goals</th><th scope="col">Assists</th><th scope="col">Value at season end</th></tr></thead>
-          <tbody>{player.seasonStats.map((row) => <tr key={row.season}><th scope="row" className="py-1">{row.season}</th><td>{show(row.minutes_played)}</td><td>{show(row.goals)}</td><td>{show(row.assists)}</td><td><Money value={row.season_value} /></td></tr>)}</tbody></table></div> : <p className="mt-4 text-muted">No season statistics available.</p>}
+          <tbody>{player.seasonStats.map((row) => <tr key={row.season}><th scope="row" className="py-1">{row.season}</th><td>{show(row.minutes_played)}</td><td>{show(row.goals)}</td><td>{show(row.assists)}</td><td><Money value={row.season_value} /></td></tr>)}</tbody></table></div> : <p className="mt-4 text-muted">Loading season statistics…</p>}
           {player.history.length > 0 && <p className="mt-3 text-sm text-muted">{player.history.length} recorded valuations, latest {formatMoney(player.history[player.history.length - 1].value)} on {player.history[player.history.length - 1].date}.</p>}
         </div>
         <div className={card}><h3>Forecast: next one to three seasons</h3><ForecastPanel forecast={forecast} /></div>
         <div className={card}><h3 className="mb-3">Potential destinations</h3><WindowTabs window={window} setWindow={setWindow} /><DestinationList result={destinations} /><p className="mt-3 text-xs text-muted">Estimated suitability from estimated budgets and squad needs, not confirmed club interest.</p></div>
-      </div> : <div className={`${card} grid min-h-64 place-items-center text-center text-muted`}>Select a player to inspect their value history and forecast.</div>}</div>
+      </div> : <div className={`${card} grid min-h-64 place-items-center text-center text-muted`}>Select a player to see their predicted value, history, forecast and destinations.</div>}</div>
   </section>;
 }
 

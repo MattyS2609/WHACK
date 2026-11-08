@@ -34,9 +34,9 @@
 
 ### Objective 1.2: a search box that works (frontend)
 
-- [ ] Wait 250 ms after typing stops before searching, and ignore any response that isn't for the latest query.
-- [ ] Profile, forecast and destination loads ignore responses for a player who is no longer selected.
-- [ ] Explain the list above it: "The 50 most valuable players in the six leagues", or "N players matching 'x'". Add a clear button, highlight the selected player, and keep loading, empty and error states.
+- [x] Wait 250 ms after typing stops before searching, and ignore any response that isn't for the latest query.
+- [x] Profile, forecast and destination loads ignore responses for a player who is no longer selected.
+- [x] Explain the list above it: "The 50 most valuable players in the six leagues", or "N players matching 'x'". Add a clear button, highlight the selected player, and keep loading, empty and error states.
 
 **Accept:** the frontend builds and lints, and the stale-response logic is in one small, readable helper.
 
@@ -63,3 +63,9 @@ The results are recorded below as each objective completes.
 
 - Searches take 0.01–0.02 seconds; the default and one-letter lists take 0.15–0.33 seconds.
 - The profile league is now the current club's league.
+
+**Objective 1.2 (done).**
+- `next build` and `next lint` are clean, and every changed line is in `PlayerCard`, `useDebounced` or `Valuation`; the `Research` component is untouched.
+- The search waits 250 ms after typing stops. Each effect's cleanup marks older requests stale, so a slow response can no longer overwrite a newer search or a newly selected player.
+- A caption explains the list: "The 50 most valuable players at clubs in the six leagues", or "N players matching 'x', best name match first".
+- Added a Clear button, highlighting for the selected card (`aria-pressed`), an empty-results message and an `aria-live` status.
