@@ -20,8 +20,10 @@ winner.
 
 ## Verdict
 
-The research conclusion attached to a comparison: real, lucky, or
-inconclusive. A verdict describes the strength of evidence, not whether a
+The research conclusion attached to a comparison: real (the challenger is
+reliably better), lucky (it looked better but failed a check), rejected (the
+baseline is reliably better, by the same checks in reverse) or inconclusive
+(neither side is reliably better). A verdict describes the strength of evidence, not whether a
 model or strategy is universally good.
 
 ## Outcome

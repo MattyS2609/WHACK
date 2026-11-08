@@ -1,6 +1,6 @@
 # Research engine (Developer 2)
 
-Tests hypotheses about player valuation on seasons the models never saw, and labels each result **real**, **lucky** or **inconclusive**.
+Tests hypotheses about player valuation on seasons the models never saw, and labels each result **real**, **lucky**, **rejected** or **inconclusive**.
 
 ## Run
 
@@ -26,9 +26,9 @@ From `reports/latest.md`. That's 10,305 walk-forward test predictions for 4,384 
 | ID | Question | Verdict |
 | --- | --- | --- |
 | H1 | Previous valuation vs performance statistics alone | **Real**: previous value is €5.15m more accurate per prediction |
-| H2 | XGBoost with previous value and trends vs previous value alone | **Not supported**: €38k worse, won 1/4 seasons |
+| H2 | XGBoost with previous value and trends vs previous value alone | **Rejected**: €38k worse, baseline better in 3/4 seasons |
 | H3 | XGBoost vs Random Forest | **Real**: XGBoost €72k more accurate, 4/4 seasons |
-| H4 | One model per position | **Not supported**: €43k worse, 0/4 seasons |
+| H4 | One model per position | **Rejected**: €43k worse, baseline better in 4/4 seasons |
 | H5 | Does age help? | **Real**: €99k more accurate with age, 4/4 seasons |
 | R1 | Similar-player forecasts vs value unchanged | **Real**: €342k more accurate, 4/4 seasons |
 | R2 | Recommended players vs price peers | **Lucky**: €178k more value gained on average, but the interval crosses zero and they won 2/4 seasons |
@@ -39,7 +39,7 @@ Most accurate approach: the previous-valuation baseline (MAE €1.63m in test se
 
 - **Walk-forward:** for each test season, models train only on earlier seasons whose target value was observed by that season's cutoff. 2024/25 is a final season, reported for confirmation and never used for any choice or verdict.
 - **Per hypothesis:** MAE and RMSE for both sides; a 95% interval for the improvement (bootstrap over players); seasons won; a paired permutation p-value (randomly swapping the two models' errors per player); Holm adjustment across every hypothesis in the report; and a shuffled-target chance baseline for context.
-- **Verdict:** **real** if adjusted p < 0.05, the interval excludes zero and the challenger wins at least two thirds of test seasons. **Lucky** if it looks better but fails any of these. **Inconclusive** otherwise; `outcome` says whether the baseline was clearly better.
+- **Verdict:** **real** if adjusted p < 0.05, the interval excludes zero and the challenger wins at least two thirds of test seasons. **Lucky** if it looks better but fails any of these. **Rejected** if the same three checks pass in reverse: the Holm-adjusted reverse p-value (`p_value_reverse`, "is the baseline better?") is below 0.05, the interval is entirely below zero, and the baseline wins at least two thirds of test seasons. The explanation ends with a takeaway, for example "adding minutes played to the previous valuation made predictions worse; keep the previous valuation". **Inconclusive** otherwise. External results have no reverse test, so they can't be rejected.
 - **Batches:** several hypotheses can be tested together (`run_batch`, at most 6). They join one Holm correction with everything else in the report. A configuration already in the report under another id is not rerun; its result is returned with `duplicate_of`.
 - **Combinations (`combine.py`):**
   - Parents are "real", challenger-better hypotheses with a learning-model challenger, up to three, ranked by walk-forward MAE.

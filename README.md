@@ -73,7 +73,7 @@ NEXT_PUBLIC_API_URL=http://localhost:8000
 
 ### Main user flow
 
-1. **AI research:** see every hypothesis (H1–H5, R1, R2 and the assistant's) with its real, lucky or inconclusive verdict. Expand one for per-season evidence, error breakdowns, feature importance and limitations. Also read the best model's systematic errors, and the consistency checks that confirm every hypothesis is comparable.
+1. **AI research:** see every hypothesis (H1–H5, R1, R2 and the assistant's) with its real, lucky, rejected or inconclusive verdict. Expand one for per-season evidence, error breakdowns, feature importance and limitations. Also read the best model's systematic errors, and the consistency checks that confirm every hypothesis is comparable.
 2. **Player valuation:** search for a player (accents optional) to see their predicted value and the model behind it, their season-by-season trajectory, a 1–3 season forecast with confidence, and destinations for the next three windows.
 3. **Club recruitment:** choose a club from the project's leagues (Premier League, La Liga, Serie A, Bundesliga, Ligue 1, Eredivisie) to see squad needs. Pick a position to get a ranked shortlist, drawn only from those leagues, with market value and forecast growth.
 4. **Custom analysis:** enter a player who isn't in the data to get a value estimate, forecast and destinations. Add a previous market value if known; without one, a labelled statistics-only model is used.
