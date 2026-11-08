@@ -19,11 +19,17 @@ An analysis of `main` for defects that can be fixed without changing any interfa
 
 ## Fixes
 
-- [ ] **S1** `frontend/lib/format.ts` `formatMoney`, re-exported from `api.ts`, with unit tests.
-- [ ] **S2** `describeError` in `frontend/lib/format.ts`, used by `request` in `api.ts`, with unit tests.
+- [x] **S1** `frontend/lib/format.ts` `formatMoney`, re-exported from `api.ts`, with unit tests.
+- [x] **S2** `describeError` in `frontend/lib/format.ts`, used by `request` in `api.ts`, with unit tests.
 - [ ] **S3** Valuation history read from `DATA_DIR` and cached per file version, with a backend test run from a different working directory.
 - [ ] **S4** Fix the stale lines in the recruitment docs, and add `npm test` to the README.
 
 ## Results
 
 The results are recorded below as each fix completes.
+
+**S1 and S2 (done; they share `lib/format.ts`).**
+- `formatMoney` now shows −€5,551,000 as "-€5.6m" and 999,999 as "€1m". Compared on 100,000 random positive amounts, the only output that changed was the intended "€1000k" → "€1m" case.
+- `request` now shows validation errors as, for example, "age: Input should be greater than 0".
+- `api.ts` keeps exporting `formatMoney`, so no caller changed.
+- `npm test`: 10 passed (6 new). `next build` and `next lint` are clean.

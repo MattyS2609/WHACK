@@ -53,6 +53,7 @@ export type RecruitmentRequest = {
 export type { ResearchResult, ResearchReport } from "@/components/ResearchDetail";
 export type { Brief, Recommendation } from "./recruitment";
 import { toRecommendation, toRequestBody, type Brief, type Recommendation } from "./recruitment";
+import { describeError } from "./format";
 import type { ResearchReport, ResearchResult } from "@/components/ResearchDetail";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
@@ -60,7 +61,7 @@ export type DataMode = "live" | "demo";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_URL}${path}`, { ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
-  if (!response.ok) throw new Error((await response.json().catch(() => null))?.detail || `Request failed (${response.status})`);
+  if (!response.ok) throw new Error(describeError((await response.json().catch(() => null))?.detail, response.status));
   return response.json() as Promise<T>;
 }
 
@@ -174,6 +175,4 @@ export async function generateScoutingReport(player: Player, input: RecruitmentR
   return request<{ text: string }>("/assistant/scouting-report", { method: "POST", body: JSON.stringify({ data: { player, club: input.club } }) }).then((result) => result.text);
 }
 
-export function formatMoney(value: number): string {
-  return value >= 1000000 ? `€${(value / 1000000).toFixed(value % 1000000 === 0 ? 0 : 1)}m` : `€${Math.round(value / 1000)}k`;
-}
+export { formatMoney } from "./format";
