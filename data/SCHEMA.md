@@ -37,8 +37,9 @@ its historical valuation can predate the end of the feature window.
 1. IDs are positive integers; unusable IDs become null and are excluded from joins.
    Player profiles retain the first row per ID. Exact appearance/game duplicates
    are removed; conflicting player/game or game-ID rows raise an error.
-2. Retain competitions `L1`, `ES1`, `GB1`, `FR1`, `NL1`, `PO1`, `CL`, `EL`, `USC`,
-   `FIWC`, `EURO`. This is the project's chosen subset, not all upstream coverage.
+2. Retain the domestic leagues `GB1`, `ES1`, `IT1`, `L1`, `FR1`, `NL1`, and the context
+   competitions `CL`, `EL`, `USC`, `FIWC` and `EURO` (ADR 0002). They are defined once in
+   `data/contracts.py`. This is the project's chosen subset, not all upstream coverage.
 3. For `FIWC` and `EURO`, retain quarter-finals, semi-finals and finals only.
    Round-of-16 (`1/8-finals`), group and third-place matches are excluded.
 4. Seasons run July 1 through June 30. Invalid appearance dates are excluded from

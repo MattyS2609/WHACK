@@ -184,8 +184,8 @@ For `POST /custom-player/analyse`. Input:
 
 | ID | Question | Real-data verdict (in the research report) |
 | --- | --- | --- |
-| R1-forecast | Do similar-player forecasts predict next season's value better than "value unchanged"? | **Real**: €319k lower error per prediction (CI €279k to €360k), 4/4 seasons |
-| R2-recommendations | Do recommended players (top 5 per position by suitability score) gain more value than same-position peers priced within ±25%? | **Lucky**: €636k more on average, but the CI (−€907k to €2.28m) crosses zero; adjusted p = 0.86 across 8 hypotheses |
+| R1-forecast | Do similar-player forecasts predict next season's value better than "value unchanged"? | **Real**: €342k lower error per prediction (CI €304k to €381k), 4/4 seasons |
+| R2-recommendations | Do recommended players (top 5 per position by suitability score) gain more value than same-position peers priced within ±25%? | **Lucky**: €178k more on average, but the CI (−€1.39m to €1.80m) crosses zero and it won 2/4 seasons; adjusted p = 1.00 across 16 hypotheses |
 
 Each result is a **raw research result**, the shape `research.hypotheses.finalize()` Holm-adjusts and judges:
 - Main fields: `id`, `question`, `baseline_label`, `challenger_label`, `improvement_eur`, `ci_95`, `p_value`.
@@ -254,7 +254,7 @@ python -m pytest backend             # API tests
 | Endpoint | Returns | Errors |
 | --- | --- | --- |
 | `GET /positions` | `config.POSITIONS`, for the form's position dropdown | n/a |
-| `GET /clubs` | Sorted names of clubs in the six domestic leagues (`list_clubs()`) | n/a |
+| `GET /clubs` | Sorted names of clubs in the project's six leagues (`list_clubs()`) | n/a |
 | `GET /clubs/{club}/needs` | `analyse_club()` output. `{club}` is the club **name**, URL-encoded (`Northbridge%20FC`) | 404 `{"detail": "Unknown club ..."}` |
 | `POST /recommendations` | `recommend_players()` output; JSON body as in the input table above | 422: FastAPI validation errors (`detail` is a list) for missing/invalid fields or `budget <= 0`; engine errors (`detail` is a string) for an unknown position or invalid weights |
 | `GET /players/{player_id}/forecast` | `forecast_player_value()` output | 404 for an unknown player; `status: "insufficient_data"` (200) without a recent season |
@@ -275,7 +275,7 @@ Frontend notes:
 
 ## League scope
 
-Club recruitment covers the six domestic leagues in the brief: `config.LEAGUES` (GB1, ES1, L1, FR1, NL1, PO1), taken from `valuation.features.DOMESTIC_COMPETITIONS`. A club's league is its latest season's league in `data/processed/clubs.csv`.
+Club recruitment covers the project's six leagues (ADR 0002): `config.LEAGUES` (GB1, ES1, IT1, L1, FR1, NL1), taken from `data.contracts.DOMESTIC_LEAGUES`. A club's league is its latest season's league in `data/processed/clubs.csv`.
 - `list_clubs()` only lists in-scope clubs.
 - `recommend_players()` only shortlists players whose current club is in scope (matched by `current_club_id`, or by name).
 - `recommend_destinations()` only ranks in-scope clubs.

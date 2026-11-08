@@ -55,8 +55,8 @@ an equivalent substitute for preparing the enriched data.
 | `minutes_change`, `goals_change`, `assists_change` | Current season minus previous season; negative changes allowed |
 | `historical_domestic_competition_id` | Domestic competition with most observed minutes in that historical season |
 
-Domestic competition selection uses the project's six supported leagues (`L1`,
-`ES1`, `GB1`, `FR1`, `NL1`, `PO1`). European/international games are excluded from
+Domestic competition selection uses the project's six leagues (`GB1`, `ES1`,
+`IT1`, `L1`, `FR1`, `NL1`; `data.contracts.DOMESTIC_LEAGUES`). European/international games are excluded from
 this choice. Ties are broken by competition ID. A player appearing in multiple
 leagues is represented by the main one, not a weighted league-strength rating.
 Missing league or prior season remains unknown. Gaps are not treated as adjacent

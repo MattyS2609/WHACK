@@ -23,8 +23,8 @@
 
 ## Objective 3: every document matches
 
-- [ ] Brief (overview and §6), a new ADR 0002 that supersedes 0001, `data/SCHEMA.md`, the READMEs, `recruitment/INTEGRATION.md`, and the research report's limitations.
-- [ ] Earlier `project_plan*.md` files stay as they are, as a record of past decisions.
+- [x] Brief (overview and §6), a new ADR 0002 that supersedes 0001, `data/SCHEMA.md`, the READMEs, `recruitment/INTEGRATION.md`, and the research report's limitations.
+- [x] Earlier `project_plan*.md` files stay as they are, as a record of past decisions.
 
 ## Objective 4: end-to-end check
 
@@ -52,4 +52,15 @@ The results are recorded below as each objective completes.
 - All six consistency checks pass. The best model's error breakdown now includes IT1.
 - The report's limitations are now generated from `DOMESTIC_LEAGUES`; they had said "PO1 … Serie A is not included". Removed one experiment file from the old data that no result uses.
 - **Note:** 899 player-seasons still carry a PO1 club league. These are players at Portuguese clubs who appear only through Champions League or Europa League games, which the pipeline keeps for context (as it already did for Belgian and other clubs). They're excluded from recruitment, and they have no domestic league in training.
+- `pytest`: 267 passed.
+
+**Objective 3 (done).**
+- **Brief.** The overview and §6 now name the top five leagues (including Serie A) plus the Eredivisie. The Primeira Liga is gone.
+- **New ADR.** `docs/adr/0002-league-scope.md` records the decision and the corrected fact that IT1 is in the source. ADR 0001 is marked as superseded on league scope.
+- **Other documents:**
+  - `data/SCHEMA.md` and `valuation/README.md` list the six leagues and point to `data/contracts.py`.
+  - The README names the leagues, and its `train_model` commands now pass `--data …/valuation_training_enriched.csv`.
+  - `research/README.md` findings are refreshed with the rebuilt numbers.
+  - `recruitment/INTEGRATION.md` has the scope and the new R1 and R2 numbers.
+- **Check:** a search of the repository finds PO1 only in tests that assert its exclusion, the superseded ADR's history, and this plan.
 - `pytest`: 267 passed.

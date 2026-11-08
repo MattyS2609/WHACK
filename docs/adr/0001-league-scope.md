@@ -1,6 +1,6 @@
 # ADR 0001: League scope and minutes availability
 
-- Status: Accepted
+- Status: Superseded on league scope by [ADR 0002](0002-league-scope.md) (Serie A in, Primeira Liga out). The minutes decision still stands.
 - Date: 2026-11-07
 
 ## Context

@@ -21,17 +21,19 @@ If the download fails with a certificate error, run `export SSL_CERT_FILE=$(pyth
 
 ## Current findings
 
-From `reports/latest.md` (10,191 walk-forward test predictions for 4,515 players; test seasons 2020/21–2023/24):
+From `reports/latest.md`. That's 10,305 walk-forward test predictions for 4,384 players, in the Premier League, La Liga, Serie A, Bundesliga, Ligue 1 and Eredivisie, over the test seasons 2020/21–2023/24:
 
 | ID | Question | Verdict |
 | --- | --- | --- |
-| H1 | Previous valuation vs performance statistics alone | **Real**: previous value is €5.55m more accurate per prediction |
-| H2 | XGBoost with previous value and trends vs previous value alone | **Not supported**: €35k worse, won 1/4 seasons |
-| H3 | XGBoost vs Random Forest | **Real**: XGBoost €60k more accurate, 4/4 seasons |
-| H4 | One model per position | **Not supported**: €38k worse, 0/4 seasons |
-| H5 | Does age help? | **Real**: €97k more accurate with age, 4/4 seasons |
+| H1 | Previous valuation vs performance statistics alone | **Real**: previous value is €5.15m more accurate per prediction |
+| H2 | XGBoost with previous value and trends vs previous value alone | **Not supported**: €38k worse, won 1/4 seasons |
+| H3 | XGBoost vs Random Forest | **Real**: XGBoost €72k more accurate, 4/4 seasons |
+| H4 | One model per position | **Not supported**: €43k worse, 0/4 seasons |
+| H5 | Does age help? | **Real**: €99k more accurate with age, 4/4 seasons |
+| R1 | Similar-player forecasts vs value unchanged | **Real**: €342k more accurate, 4/4 seasons |
+| R2 | Recommended players vs price peers | **Lucky**: €178k more value gained on average, but the interval crosses zero and they won 2/4 seasons |
 
-Most accurate approach: the previous-valuation baseline (MAE €1.54m in test seasons, €1.73m in the final season).
+Most accurate approach: the previous-valuation baseline (MAE €1.63m in test seasons, €1.85m in the final season).
 
 ## How it decides
 

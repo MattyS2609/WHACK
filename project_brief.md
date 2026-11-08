@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-An autonomous AI-powered football research and recruitment platform that investigates the relationships between player performance, market valuation and potential transfers across six European domestic leagues: the Premier League, La Liga, Bundesliga, Ligue 1, Eredivisie and Primeira Liga (see section 6).
+An autonomous AI-powered football research and recruitment platform that investigates the relationships between player performance, market valuation and potential transfers across Europe's top five football leagues (the Premier League, La Liga, Serie A, Bundesliga and Ligue 1) plus the Eredivisie (see section 6).
 
 The system analyses historical player statistics, previous valuations and performance trajectories to estimate current and future market values. It then identifies potentially suitable transfer destinations based on club finances, positional requirements and player characteristics.
 
@@ -168,15 +168,15 @@ This turns the application from a simple valuation tool into an experimental res
 
 ## 6. Data Scope and Quality
 
-The dataset is restricted to players from these six available domestic
-competitions:
+The dataset is restricted to players from Europe's top five leagues plus the
+Eredivisie:
 
 - Premier League
 - La Liga
+- Serie A
 - Bundesliga
 - Ligue 1
 - Eredivisie
-- Primeira Liga
 
 The dataset also retains the agreed continental and international competitions
 CL, EL, USC, FIWC and EURO for cross-competition context. For FIWC and EURO,
