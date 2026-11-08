@@ -22,7 +22,7 @@ An analysis of `main` for defects that can be fixed without changing any interfa
 - [x] **S1** `frontend/lib/format.ts` `formatMoney`, re-exported from `api.ts`, with unit tests.
 - [x] **S2** `describeError` in `frontend/lib/format.ts`, used by `request` in `api.ts`, with unit tests.
 - [x] **S3** Valuation history read from `DATA_DIR` and cached per file version, with a backend test run from a different working directory.
-- [ ] **S4** Fix the stale lines in the recruitment docs, and add `npm test` to the README.
+- [x] **S4** Fix the stale lines in the recruitment docs, and add `npm test` to the README.
 
 ## Results
 
@@ -39,3 +39,7 @@ The results are recorded below as each fix completes.
 - **On real data,** the history is identical to the old method for Saka (24 valuations), Kökçü (25) and Abdelli (20).
 - **Speed:** after the first request (1.35 seconds, which also warms the other caches), each profile takes about 0.01 seconds, down from 0.1–0.3.
 - A new test confirms that history loads when the API runs from a different working directory. `pytest`: 275 passed.
+
+**S4 (done).** The recruitment README and `INTEGRATION.md` now say league is available (and how recruitment uses it). The out-of-date note about duplicate routes in `players.py` is removed. The README lists `npm test`, lint and build.
+
+**Final checks:** `pytest` 275 passed; `npm test` 10 passed; `next build` and `next lint` clean; the smoke demo passes every route on real data.

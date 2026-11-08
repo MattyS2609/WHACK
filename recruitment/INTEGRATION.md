@@ -236,7 +236,8 @@ estimate with that horizon, not a live price or transfer fee. See `data/SCHEMA.m
 No model: `FileNotFoundError` triggers a warning and fallback to current
 `market_value_in_eur`. Other exceptions propagate. Existing version-1 models must
 be retrained to version 2. The public function name and response keys are unchanged.
-League is unavailable in the current export; do not invent it for reports.
+League is available (each club's league in `data/processed/clubs.csv`, each season's league in
+`data/cleaned_players.csv`). Recruitment uses it only for scope; see "League scope" below.
 
 ## Developer 4 and backend: API and frontend
 
@@ -290,4 +291,3 @@ Rules live in `recruitment/scope.py`. If the club table has no league column, or
 - Until a trained valuation model exists, prices fall back to current market values.
 - Forecasts use similar players' past value changes, not club, league or contract context. Horizons beyond the data's last season are left out, not guessed.
 - R2 tests the suitability ranking without a club's needs or budget. It shows whether the scoring picks players whose value rises, not whether the picks suit a particular club.
-- `players.py` still defines its own `/players/{id}/forecast` and `/destinations`. They never run, because this router is mounted first. Developer 4 should remove them.

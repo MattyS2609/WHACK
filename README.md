@@ -58,7 +58,9 @@ The Next.js frontend lives in [`frontend/`](./frontend) and uses the typed adapt
 ```bash
 cd frontend
 npm install
-npm run dev
+npm run dev     # the app
+npm test        # unit tests for the frontend's pure logic (lib/*.test.mjs)
+npm run lint && npm run build
 ```
 
 Open `http://localhost:3000`.

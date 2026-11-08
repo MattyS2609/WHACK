@@ -70,7 +70,7 @@ includes the weights used and any `preferred_attributes` the data can't measure 
 
 ## Open questions for the team
 
-- **Schema:** `data/contracts.py` and `data/SCHEMA.md` define the aligned contract. League remains unavailable; the valuation model does not require it.
+- **Schema:** `data/contracts.py` and `data/SCHEMA.md` define the aligned contract, including the project's six leagues (`DOMESTIC_LEAGUES`). Recruitment uses league only to decide scope; the valuation model uses the historical domestic league as a feature.
 - **Positions:** using Transfermarkt sub-positions (e.g. "Defensive Midfield"). Developer 4's form must use the same list.
 - **Currency:** all values in EUR.
 - **Budget:** compared against the *predicted* value, not the current Transfermarkt value.
