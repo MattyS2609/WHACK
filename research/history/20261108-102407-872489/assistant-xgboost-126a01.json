@@ -1,0 +1,42 @@
+{
+  "id": "assistant-xgboost-126a01",
+  "question": "Does the league a player plays in add to the previous valuation?",
+  "baseline": {
+    "model": "previous_value",
+    "features": [
+      "previous_market_value_in_eur"
+    ],
+    "hyperparameters": {},
+    "position_specific": false,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "challenger": {
+    "model": "xgboost",
+    "features": [
+      "previous_market_value_in_eur",
+      "historical_domestic_competition_id"
+    ],
+    "hyperparameters": {
+      "learning_rate": 0.05,
+      "log_target": false,
+      "max_depth": 4,
+      "n_estimators": 100
+    },
+    "position_specific": false,
+    "train_seasons": "all",
+    "test_seasons": [
+      "2020/21",
+      "2021/22",
+      "2022/23",
+      "2023/24"
+    ]
+  },
+  "metric": "mae",
+  "submitted_by": "assistant"
+}
