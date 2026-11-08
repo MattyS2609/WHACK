@@ -117,3 +117,10 @@ def test_player_destinations_endpoint_uses_injected_players(client, monkeypatch)
 
 def test_unknown_player_forecast_is_404(client):
     assert client.get("/players/123456/forecast").status_code == 404
+
+
+def test_recommendations_for_a_club_outside_the_club_list_are_404(client):
+    response = client.post("/recommendations", json={**DM_REQUEST, "club": "Nowhere FC"})
+
+    assert response.status_code == 404
+    assert "Nowhere FC" in response.json()["detail"]

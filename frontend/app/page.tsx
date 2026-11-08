@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import ResearchDetail from "@/components/ResearchDetail";
+import { validateBrief } from "@/lib/recruitment";
 import {
   analyseCustomPlayer, combineHypotheses, fetchClubNeeds, fetchClubs, fetchDataMode, fetchDestinations,
   fetchForecast, fetchPositions, fetchRecommendations, fetchResearchReport, formatMoney, getPlayer,
@@ -160,9 +161,15 @@ function Recruitment() {
   const [brief, setBrief] = useState<Brief>({ club: "", position: "Central Midfield", budgetMillions: 35, maxAge: 25 });
   useEffect(() => { fetchClubs().then((items) => { setClubs(items); if (items[0]) setBrief((old) => ({ ...old, club: items[0] })); }).catch((e) => setError(errorText(e))); }, []);
   useEffect(() => { if (brief.club) fetchClubNeeds(brief.club).then(setNeeds).catch((e) => setError(errorText(e))); }, [brief.club]);
-  async function submit(event: React.FormEvent) { event.preventDefault(); setLoading(true); setError(""); try { setResults(await fetchRecommendations(brief)); setRan(true); } catch (e) { setError(errorText(e)); } finally { setLoading(false); } }
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    const problem = validateBrief(brief, positions);
+    if (problem) { setError(problem); return; }
+    setLoading(true); setError("");
+    try { setResults(await fetchRecommendations(brief)); setRan(true); } catch (e) { setError(errorText(e)); } finally { setLoading(false); }
+  }
   return <section><p className="eyebrow">Club recruitment</p><h1>Turn a squad need into a shortlist.</h1>{error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-    <form onSubmit={submit} className={`${card} mt-6 grid gap-4 md:grid-cols-4`}><label>Club<select value={brief.club} onChange={(e) => setBrief({ ...brief, club: e.target.value })}>{clubs.map((club) => <option key={club}>{club}</option>)}</select></label><label>Position<PositionSelect value={brief.position} positions={positions} onChange={(position) => setBrief({ ...brief, position })} /></label><label>Budget (€m)<input type="number" min={0.1} step={0.1} required value={brief.budgetMillions} onChange={(e) => setBrief({ ...brief, budgetMillions: e.target.valueAsNumber })} /></label><label>Max age<input type="number" min={15} max={45} required value={brief.maxAge} onChange={(e) => setBrief({ ...brief, maxAge: e.target.valueAsNumber })} /></label><button className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-4" disabled={loading || !brief.club}>{loading ? "Ranking…" : "Rank targets"}</button></form>
+    <form onSubmit={submit} noValidate className={`${card} mt-6 grid gap-4 md:grid-cols-4`}><label>Club<select value={brief.club} onChange={(e) => setBrief({ ...brief, club: e.target.value })}>{clubs.map((club) => <option key={club}>{club}</option>)}</select></label><label>Position<PositionSelect value={brief.position} positions={positions} onChange={(position) => setBrief({ ...brief, position })} /></label><label>Budget (€m)<input type="number" min={0.1} step={0.1} required value={brief.budgetMillions} onChange={(e) => setBrief({ ...brief, budgetMillions: e.target.valueAsNumber })} /></label><label>Max age<input type="number" min={15} max={45} required value={brief.maxAge} onChange={(e) => setBrief({ ...brief, maxAge: e.target.valueAsNumber })} /></label><button className="rounded-xl bg-forest px-4 py-3 font-bold text-white md:col-span-4" disabled={loading || !brief.club}>{loading ? "Ranking…" : "Rank targets"}</button></form>
     {needs && <div className={`${card} mt-6`}><h2>Squad needs</h2><p className="mt-2">{needs.needs?.join(", ") || "No urgent needs."}</p>{needs.positions?.filter((item: any) => item.need_level !== "none").map((item: any) => <p key={item.position} className="mt-2 text-sm"><strong>{item.position}</strong>: {item.reasons.join(" ")}</p>)}</div>}
     <div className="mt-6 grid gap-4 md:grid-cols-2">{results.map((item) => <div key={item.id} className={card}>
       <div className="flex items-start justify-between gap-3"><div><p className="font-bold">{item.name}</p><p className="text-sm text-muted">{item.position} · {item.club} · age {item.age ?? "unknown"}</p></div><span className="rounded-full bg-mint px-2 py-1 text-xs font-bold text-forest">{item.score}/100</span></div>

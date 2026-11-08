@@ -27,8 +27,8 @@ The backend audit on real data found no other faults:
 
 ## Objective 2: invalid briefs are explained (C2, C3)
 
-- [ ] `validateBrief` checks the brief before sending: a club is chosen, the position is known, the budget is above zero, and the maximum age is between 15 and 45. The form shows a readable message.
-- [ ] `POST /recommendations` returns 404 for a club outside the club list, with a clear message.
+- [x] `validateBrief` checks the brief before sending: a club is chosen, the position is known, the budget is above zero, and the maximum age is between 15 and 45. The form shows a readable message.
+- [x] `POST /recommendations` returns 404 for a club outside the club list, with a clear message.
 
 ## Objective 3: a tab you can trust (C4–C7)
 
@@ -50,3 +50,8 @@ The results are recorded below as each objective completes.
 - **Fix:** `lib/recruitment.ts` `toRecommendation` maps the real shape, including `player_name` and the score breakdown, and turns missing optional fields into null or empty. `fetchRecommendations` now takes a `Brief` (budget in € millions) and returns `Recommendation[]`. The shared `toPlayer` is unchanged.
 - **Tests:** `npm test` (new) passes 4 tests, run with the project's own TypeScript and `node --test`, with no new dependencies. A real Arsenal FC centre-forward shortlist maps all 10 players, led by Ayase Ueda (score 80).
 - `next build` and `next lint` are clean, and the `page.tsx` changes are only in `Recruitment` and its imports.
+
+**Objective 2 (done).**
+- The form calls `validateBrief` before sending. An empty or zero budget, or an age outside 15–45, now shows a readable message (for example "Enter a budget above €0m.") instead of "[object Object]". The form uses `noValidate`, so the app's message is shown rather than the browser silently blocking the submit.
+- `POST /recommendations` returns 404 "Unknown club 'Nowhere FC'; choose one from GET /clubs" for clubs outside the club list. Before, it returned a shortlist.
+- `pytest`: 274 passed. `npm test`: 4 passed. `next build` and `next lint` are clean.

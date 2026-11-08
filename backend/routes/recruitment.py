@@ -61,7 +61,12 @@ def club_needs(club: str, players: pd.DataFrame = Depends(get_players)) -> dict:
 
 @router.post("/recommendations")
 def recommendations(request: RecommendationRequest, players: pd.DataFrame = Depends(get_players)) -> dict:
-    """Ranked shortlist of players meeting the request, with scores and explanations."""
+    """Ranked shortlist of players meeting the request, with scores and explanations.
+
+    404 if `club` is not one of GET /clubs (clubs in the project's six leagues).
+    """
+    if request.club not in list_clubs(players):
+        raise HTTPException(status_code=404, detail=f"Unknown club {request.club!r}; choose one from GET /clubs")
     try:
         return recommend_players(request.model_dump(exclude_none=True), players)
     except ValueError as error:
