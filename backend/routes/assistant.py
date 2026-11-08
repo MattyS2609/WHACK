@@ -28,13 +28,17 @@ class LLMUnavailable(Exception):
     """Ollama is not running, or the configured model is not installed."""
 
 
-def _llm(data: dict[str, Any], label: str, *, json_response: bool = False) -> str:
-    prompt = (
-        f"Write a concise {label.lower()}. Use only the supplied JSON measurements. "
-        "Separate measured numbers from opinions and do not invent statistics.\n"
-        f"Measurements: {data}"
-    )
-    if json_response:
+def _llm(data: dict[str, Any], label: str, *, json_response: bool = False,
+         prompt: str | None = None, schema: dict | None = None) -> str:
+    """Ask Ollama. `prompt` replaces the default write-up instruction; `schema` constrains a JSON reply
+    (Ollama structured outputs), so a small model cannot return names outside the schema's enums."""
+    if prompt is None:
+        prompt = (
+            f"Write a concise {label.lower()}. Use only the supplied JSON measurements. "
+            "Separate measured numbers from opinions and do not invent statistics.\n"
+            f"Measurements: {data}"
+        )
+    if json_response and schema is None:
         prompt += (
             "\nReturn only one JSON object with one field, hypotheses: an array of as many distinct "
             "hypotheses as the request's count. Each has exactly these fields: "
@@ -52,7 +56,9 @@ def _llm(data: dict[str, Any], label: str, *, json_response: bool = False) -> st
             "stream": False,
             "options": {"temperature": 0.2},
         }
-        if json_response:
+        if schema is not None:
+            request["format"] = schema
+        elif json_response:
             request["format"] = "json"
         response = httpx.post(
             os.environ.get("OLLAMA_API_URL", "http://localhost:11434") + "/api/chat",
@@ -213,13 +219,78 @@ def _tested_ids() -> set[str]:
     return {r["id"] for r in report.get("results", [])}
 
 
+FEATURE_MEANINGS = {
+    "previous_value": "the player's last recorded market value (same as previous_market_value_in_eur)",
+    "previous_market_value_in_eur": "the player's last recorded market value",
+    "previous_valuation_age_days": "how many days old that last valuation is",
+    "age_at_season_start": "age at the start of the season",
+    "minutes_played": "minutes played this season", "goals": "goals this season", "assists": "assists this season",
+    "previous_season_minutes_played": "minutes played last season", "previous_season_goals": "goals last season",
+    "previous_season_assists": "assists last season",
+    "minutes_change": "change in minutes since last season", "goals_change": "change in goals since last season",
+    "assists_change": "change in assists since last season",
+    "historical_domestic_competition_id": "the domestic league played in that season",
+}
+MODEL_MEANINGS = {
+    "median": "a heuristic that always predicts the typical value (no features)",
+    "previous_value": "a heuristic that predicts the last recorded value unchanged (no features)",
+    "xgboost": "gradient-boosted trees (needs features)", "random_forest": "a random forest (needs features)",
+}
+
+
+def _tested_configs() -> list[str]:
+    """Readable baseline -> challenger lines for every hypothesis already in the report."""
+    from research.report import load_report
+
+    lines = []
+    for result in (load_report() or {}).get("results", []):
+        baseline, challenger = result.get("baseline"), result.get("challenger")
+        if isinstance(baseline, dict) and isinstance(challenger, dict):
+            lines.append(f"{baseline['model']} -> {challenger['model']} with {', '.join(challenger.get('features') or []) or 'no features'}")
+    return lines
+
+
+def _hypothesis_prompt(count: int, allowed: dict[str, list[str]], request: dict[str, Any]) -> str:
+    models = "\n".join(f"- {name}: {MODEL_MEANINGS.get(name, name)}" for name in allowed["models"])
+    features = "\n".join(f"- {name}: {FEATURE_MEANINGS.get(name, name.replace('_', ' '))}" for name in allowed["features"])
+    tested = "\n".join(f"- {line}" for line in _tested_configs()) or "- (none yet)"
+    focus = f"\nThe user asked: {request['question']}" if request.get("question") else ""
+    return (
+        "You are a football valuation researcher. Propose new, testable hypotheses about predicting a "
+        "player's next market value. Each hypothesis compares a baseline with a challenger; the challenger "
+        f"is a learning model given a feature set that might beat the baseline.{focus}\n\n"
+        f"Return exactly {count} hypotheses. Each must differ from the others and from the already tested "
+        "ones below, and its challenger must use at least one feature. When the baseline is previous_value, "
+        "the challenger should include previous_value plus the feature being tested, so the test asks whether "
+        "that feature adds information.\n\n"
+        f"Models:\n{models}\n\nFeatures:\n{features}\n\nAlready tested (baseline -> challenger):\n{tested}\n\n"
+        "Example of one hypothesis: {\"question\": \"Does last season's goal tally add to the previous value?\", "
+        "\"baseline_model\": \"previous_value\", \"baseline_features\": [], \"challenger_model\": \"xgboost\", "
+        "\"challenger_features\": [\"previous_value\", \"previous_season_goals\"]}\n\n"
+        "Write each question as one plain-English sentence."
+    )
+
+
+def _hypothesis_schema(count: int, allowed: dict[str, list[str]]) -> dict:
+    """JSON schema for Ollama: models and features can only be the allowed names."""
+    features = {"type": "array", "items": {"type": "string", "enum": allowed["features"]}}
+    item = {"type": "object", "properties": {
+        "question": {"type": "string"},
+        "baseline_model": {"type": "string", "enum": allowed["models"]}, "baseline_features": features,
+        "challenger_model": {"type": "string", "enum": allowed["models"]}, "challenger_features": features,
+    }, "required": ["question", "baseline_model", "baseline_features", "challenger_model", "challenger_features"]}
+    return {"type": "object", "properties": {"hypotheses": {"type": "array", "items": item,
+            "minItems": count, "maxItems": count}}, "required": ["hypotheses"]}
+
+
 @router.post("/hypotheses")
 def hypotheses(payload: Payload) -> dict[str, Any]:
     """Propose `count` (default 3, at most 6) distinct, valid hypotheses not already in the report.
 
     Ollama proposes first; anything invalid, identical to its baseline, repeated or
     already tested is dropped, and the shortfall is filled with the requested
-    configuration and then the offline pool. `source` says whether Ollama contributed.
+    configuration and then the offline pool. `source` is "ollama" only when at least one
+    of Ollama's own proposals is used; `from_model` counts them.
     """
     config = payload.data
     count = config.get("count", DEFAULT_COUNT)
@@ -228,19 +299,19 @@ def hypotheses(payload: Payload) -> dict[str, Any]:
     allowed = _allowed()
     tested = _tested_ids()
     try:
-        reply = _parse_json(_llm({
-            "request": config, "count": count, "already_tested": sorted(tested),
-            "allowed_models": allowed["models"], "allowed_features": allowed["features"],
-        }, "research hypotheses as JSON", json_response=True))
-        suggested = [_from_model(item) for item in (reply.get("hypotheses") or [reply])]
-        source = "ollama"
+        reply = _parse_json(_llm(config, "research hypotheses as JSON", json_response=True,
+                                 prompt=_hypothesis_prompt(count, allowed, config),
+                                 schema=_hypothesis_schema(count, allowed)))
+        items = reply.get("hypotheses")
+        suggested = [_from_model(item) for item in items] if isinstance(items, list) else []
     except LLMUnavailable:
-        suggested, source = [], "template"
+        suggested = []
     requested = _proposal(config.get("question"), "previous_value", [], config.get("model"), config.get("features")) \
         if config.get("model") else None
     pool = [_proposal(*item) for item in OFFLINE_POOL]
 
-    chosen, seen = [], set()
+    chosen, seen, from_model = [], set(), 0
+    model_ids = {c["id"] for c in suggested if c}
     for candidate in [*suggested, requested, *pool]:
         if candidate is None or candidate["id"] in seen or candidate["id"] in tested:
             continue
@@ -249,8 +320,9 @@ def hypotheses(payload: Payload) -> dict[str, Any]:
             continue
         seen.update({candidate["id"], key})
         chosen.append(candidate)
+        from_model += candidate["id"] in model_ids
         if len(chosen) == count:
             break
     if not chosen:
         raise HTTPException(status_code=422, detail="Every candidate hypothesis has already been tested")
-    return {"source": source, "hypotheses": chosen}
+    return {"source": "ollama" if from_model else "template", "from_model": from_model, "hypotheses": chosen}

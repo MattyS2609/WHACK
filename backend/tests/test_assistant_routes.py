@@ -1,5 +1,7 @@
 """Assistant endpoints with and without a reachable Ollama model."""
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -79,3 +81,59 @@ def test_batch_summary_template_lists_every_result(offline):
 
     assert "R1-forecast" in text and "A2" in text and second["explanation"] in text
     assert "1 real, 1 lucky, 0 inconclusive" in text
+
+
+def _model_reply(*items):
+    return json.dumps({"hypotheses": [
+        {"question": q, "baseline_model": bm, "baseline_features": bf, "challenger_model": cm, "challenger_features": cf}
+        for q, bm, bf, cm, cf in items]})
+
+
+def test_ollama_proposals_are_used_first_and_counted(monkeypatch):
+    seen = {}
+
+    def fake_llm(data, label, **kwargs):
+        seen.update(kwargs)
+        return _model_reply(
+            ("Do goals add to value?", "previous_value", [], "xgboost", ["previous_value", "goals"]),
+            ("Does Random Forest use minutes well?", "median", [], "random_forest", ["minutes_played", "age_at_season_start"]),
+            ("Do assists add to value?", "previous_value", [], "xgboost", ["previous_value", "assists"]))
+
+    monkeypatch.setattr(assistant, "_llm", fake_llm)
+    body = TestClient(app).post("/assistant/hypotheses", json={"data": {"count": 3}}).json()
+
+    assert body["source"] == "ollama" and body["from_model"] == 3
+    assert [h["question"] for h in body["hypotheses"]][0] == "Do goals add to value?"
+    schema = seen["schema"]["properties"]["hypotheses"]["items"]["properties"]
+    assert "xgboost" in schema["challenger_model"]["enum"] and "goals" in schema["challenger_features"]["items"]["enum"]
+    assert "Measurements:" not in seen["prompt"] and "already tested" in seen["prompt"].lower()
+
+
+def test_an_echoed_or_invalid_reply_is_reported_as_template(monkeypatch):
+    monkeypatch.setattr(assistant, "_llm", lambda data, label, **kwargs: json.dumps({"request": {"count": 3}}))
+
+    body = TestClient(app).post("/assistant/hypotheses", json={"data": {"count": 3}}).json()
+
+    assert body["source"] == "template" and body["from_model"] == 0
+    assert len(body["hypotheses"]) == 3
+
+
+def test_the_schema_is_sent_to_ollama_as_the_format(monkeypatch):
+    sent = {}
+
+    class Reply:
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"message": {"content": "{}"}}
+
+    def fake_post(url, json, timeout):
+        sent.update(json)
+        return Reply()
+
+    monkeypatch.setattr(assistant.httpx, "post", fake_post)
+    assistant._llm({}, "label", prompt="Do the task.", schema={"type": "object"})
+
+    assert sent["format"] == {"type": "object"}
+    assert sent["messages"][0]["content"] == "Do the task."
