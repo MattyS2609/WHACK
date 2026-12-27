@@ -1,11 +1,13 @@
 """Running several submitted hypotheses together: one save, one Holm correction."""
 
 import json
+from threading import Event, Thread
 
 import pytest
 
 from research import config
-from research.run import run_batch, run_research
+import research.run as run_module
+from research.run import reset_submitted_hypotheses, run_batch, run_research
 from research.tests.synthetic import synthetic_frame
 
 
@@ -86,3 +88,54 @@ def test_every_result_records_its_data_snapshot_and_the_report_is_consistent(out
     model_results = [r for r in saved["results"] if r.get("source") != "external"]
     assert len({r["data_fingerprint"] for r in model_results}) == 1
     assert saved["consistency"]["ok"], saved["consistency"]
+
+
+def test_reset_does_not_archive_a_submission_written_concurrently(outputs, data, monkeypatch):
+    monkeypatch.setattr(config, "RESEARCH_DIR", outputs)
+    monkeypatch.setattr(config, "HISTORY_DIR", outputs / "history")
+    submit_attempted = Event()
+    submit_finished = Event()
+    submit_locked = []
+    submit_thread = []
+
+    def write_report(report):
+        config.REPORT_JSON.parent.mkdir(parents=True, exist_ok=True)
+        config.REPORT_JSON.write_text(json.dumps(report))
+
+    def submit_during_reset():
+        lock = run_module._lock
+        acquired = lock.acquire(blocking=False)
+        submit_locked.append(acquired)
+        submit_attempted.set()
+        if not acquired:
+            lock.acquire()
+        try:
+            config.SUBMITTED_DIR.mkdir(parents=True, exist_ok=True)
+            (config.SUBMITTED_DIR / "submitted.json").write_text("{}")
+            report = json.loads(config.REPORT_JSON.read_text())
+            report["results"].append({"id": "submitted"})
+            write_report(report)
+        finally:
+            lock.release()
+        submit_finished.set()
+
+    def rebuild_builtins(**kwargs):
+        write_report({"results": [{"id": "H1"}]})
+        worker = Thread(target=submit_during_reset)
+        submit_thread.append(worker)
+        worker.start()
+        assert submit_attempted.wait(timeout=2)
+        if submit_locked[0]:
+            assert submit_finished.wait(timeout=2)
+        return {"results": [{"id": "H1"}]}
+
+    monkeypatch.setattr(run_module, "run_research", rebuild_builtins)
+    monkeypatch.setattr(run_module, "write_report", write_report)
+
+    reset_submitted_hypotheses(data=data)
+    submit_thread[0].join(timeout=2)
+
+    active_ids = {result["id"] for result in json.loads(config.REPORT_JSON.read_text())["results"]}
+    assert not submit_thread[0].is_alive()
+    assert "submitted" in active_ids
+    assert (config.SUBMITTED_DIR / "submitted.json").is_file()

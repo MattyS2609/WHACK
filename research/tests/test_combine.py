@@ -51,8 +51,11 @@ def test_parents_with_the_same_features_add_nothing():
 
 def test_an_already_tested_combination_is_not_repeated():
     first = propose_combination([AGE, GOALS])["hypothesis"]
-    tested = {**_result(first["id"], first["challenger"]["features"], 10_000, verdict="inconclusive",
-                        outcome="no_clear_difference"), "baseline": first["baseline"]}
+    tested = {
+        **_result(first["id"], list(reversed(first["challenger"]["features"])), 10_000,
+                  verdict="inconclusive", outcome="no_clear_difference"),
+        "baseline": {**first["baseline"], "features": list(reversed(first["baseline"]["features"]))},
+    }
 
     proposal = propose_combination([AGE, GOALS, tested])
 

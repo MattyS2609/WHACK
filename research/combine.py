@@ -14,6 +14,8 @@ from __future__ import annotations
 import hashlib
 import json
 
+from research.consistency import canonical_config
+
 LEARNING_MODELS = {"xgboost", "random_forest"}
 MAX_PARENTS = 3
 
@@ -62,5 +64,4 @@ def _same(first: dict | None, second: dict) -> bool:
     """Same configuration, ignoring feature order."""
     if not isinstance(first, dict):
         return False
-    strip = lambda cfg: {**cfg, "features": sorted(cfg.get("features", []))}  # noqa: E731
-    return strip(first) == strip(second)
+    return canonical_config(first) == canonical_config(second)

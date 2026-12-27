@@ -71,11 +71,6 @@ def _predict(player_data: Mapping[str, Any], artifact: dict) -> float:
     import pandas as pd
     from .data import feature_frame
 
-    if not isinstance(player_data, Mapping) or not player_data:
-        raise ValueError(
-            "player_data must be a non-empty mapping of player attributes"
-        )
-
     # feature_frame must construct the same features used in training.
     # Extra input keys are excluded by the feature construction logic.
     row = feature_frame(pd.DataFrame([dict(player_data)]))

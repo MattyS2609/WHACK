@@ -170,4 +170,5 @@ def render_markdown(report: dict) -> str:
 
 
 def experiment_label(cfg: dict) -> str:
-    return describe(cfg)[0].upper() + describe(cfg)[1:]
+    label = describe(cfg)
+    return label[0].upper() + label[1:]

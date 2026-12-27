@@ -20,11 +20,14 @@ from research.statistics import holm
 TOLERANCE_EUR = 1.0
 
 
+def canonical_config(cfg: dict) -> dict:
+    """A config with feature order removed for identity comparisons."""
+    return {**cfg, "features": sorted(cfg.get("features", []))}
+
+
 def config_key(baseline: dict, challenger: dict) -> str:
     """Identity of a comparison, ignoring feature order."""
-    def canonical(cfg: dict) -> dict:
-        return {**cfg, "features": sorted(cfg.get("features", []))}
-    return json.dumps([canonical(baseline), canonical(challenger)], sort_keys=True)
+    return json.dumps([canonical_config(baseline), canonical_config(challenger)], sort_keys=True)
 
 
 def data_fingerprint(data: pd.DataFrame) -> str:
@@ -78,7 +81,7 @@ def _shared(models: list[dict]) -> dict:
     errors, problems = {}, []
     for r in models:
         for side in ("baseline", "challenger"):
-            key = json.dumps({**r[side], "features": sorted(r[side].get("features", []))}, sort_keys=True)
+            key = json.dumps(canonical_config(r[side]), sort_keys=True)
             mae = r[f"{side}_mae"]
             if key in errors and abs(errors[key][1] - mae) > TOLERANCE_EUR:
                 problems.append(f"{r['id']} {side} MAE differs from {errors[key][0]} for the same configuration")
